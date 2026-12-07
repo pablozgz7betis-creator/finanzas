@@ -20,7 +20,7 @@ export const CLASES = [
 export const CLASE = Object.fromEntries(CLASES.map(c => [c.id, c]));
 // Reparto objetivo de lo INVERTIDO (el efectivo va aparte y se mide en meses de gastos cubiertos)
 export const ASIG_DEF = { tradfi: 30, cripto: 60, materias: 10, inmob: 0 };
-export const FE_DEF = { meta: 6540 };
+export const FE_DEF = { meses: 3 };   // meta = meses × gasto medio de los 3 últimos meses completos
 export const FLUJO_DEF = { aporteInv: 400, objLiquido: 545, objTotal: 945 };
 
 // Balance patrimonial del Excel (abr–ago 2026) como historial de partida
@@ -159,7 +159,7 @@ export function crearPatrimonio(S, C) {
       return { id, nombre: CLASE[id].nombre, valor: cl[id], pct, obj: o, ajuste: r2(o / 100 * inv - cl[id]) };
     });
     const gm = gastoMedio(), fe = { ...FE_DEF, ...(aj.fe || {}) };
-    return { inv, filas, sumaObj: filas.reduce((s, f) => s + f.obj, 0), efectivo: cl.efectivo, fe: cl.fe, feMeta: Number(fe.meta) || 0,
+    return { inv, filas, sumaObj: filas.reduce((s, f) => s + f.obj, 0), efectivo: cl.efectivo, fe: cl.fe, feMeses: Number(fe.meses) || 3, feMeta: r2((Number(fe.meses) || 3) * gm),
       gastoMedio: gm, mesesCubiertos: gm > 0 ? (cl.efectivo + cl.fe) / gm : null };
   }
 

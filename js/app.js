@@ -249,6 +249,7 @@ function pintarMes() {
   if (x.revisar) partes.push(`${x.revisar} por revisar`);
   $('#mResumen').textContent = partes.join(' · ');
   const plegados = leerPlegados();
+  pintarAnillos(x);
   $('#mGrupos').innerHTML = GRUPOS.map(g => {
     const cats = CATEGORIAS.filter(c => c.g === g.id).map(c => ({ c, real: x.cats[c.id] || 0, pres: x.pres(c.id) }))
       .sort((a, b) => (Math.abs(b.real) > 0.004) - (Math.abs(a.real) > 0.004) || b.real - a.real || b.pres - a.pres);
@@ -258,6 +259,47 @@ function pintarMes() {
       ${cats.map(o => `<div class="crow ${Math.abs(o.real) > 0.004 ? '' : 'cero'}" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
   }).join('');
 }
+// Anillo interior: grupos. Anillo exterior: categorías de cada grupo (mismo color, más claro cuanto menos pesan).
+let anilloModo = 'gastos';
+const COLOR_G = { fij: 'var(--blue)', var: 'var(--amber)', dis: 'var(--acc)', inv: 'var(--violet)' };
+function arco(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => `${(cx + r * Math.sin(a)).toFixed(2)},${(cy - r * Math.cos(a)).toFixed(2)}`, g = a1 - a0 > Math.PI ? 1 : 0;
+  if (a1 - a0 >= 2 * Math.PI - 1e-6) a1 = a0 + 2 * Math.PI - 1e-4;
+  return `M${p(r1, a0)}A${r1},${r1} 0 ${g} 1 ${p(r1, a1)}L${p(r0, a1)}A${r0},${r0} 0 ${g} 0 ${p(r0, a0)}Z`;
+}
+function pintarAnillos(x) {
+  const grupos = anilloModo === 'todo' ? ['fij', 'var', 'dis', 'inv'] : ['fij', 'var', 'dis'];
+  const datos = grupos.map(g => ({ g, cats: CATEGORIAS.filter(c => c.g === g).map(c => ({ c, v: x.cats[c.id] || 0 })).filter(o => o.v > 0.004).sort((a, b) => b.v - a.v) }))
+    .map(d => ({ ...d, v: d.cats.reduce((s, o) => s + o.v, 0) })).filter(d => d.v > 0);
+  const total = datos.reduce((s, d) => s + d.v, 0);
+  $$('#anSeg button').forEach(b => b.classList.toggle('on', b.dataset.an === anilloModo));
+  if (!total) { $('#anillo').innerHTML = '<p class="empty">Sin gastos este mes.</p>'; $('#anLeyenda').innerHTML = ''; return; }
+  const C0 = 110, gap = 0.012; let a = 0, inner = '', outer = '';
+  for (const d of datos) {
+    const a1 = a + d.v / total * 2 * Math.PI;
+    inner += `<path d="${arco(C0, C0, 50, 70, a + gap / 2, a1 - gap / 2)}" fill="${COLOR_G[d.g]}"><title>${esc(GRUPO[d.g].nombre)}: ${fmt(d.v)}</title></path>`;
+    let b = a;
+    d.cats.forEach((o, i) => {
+      const b1 = b + o.v / total * 2 * Math.PI, op = Math.max(0.35, 0.95 - i * 0.12);
+      if (b1 - b > 0.004) outer += `<path d="${arco(C0, C0, 74, 102, b + gap / 2, b1 - gap / 2)}" fill="${COLOR_G[d.g]}" fill-opacity="${op}" data-c="${o.c.id}" style="cursor:pointer"><title>${esc(o.c.nombre)}: ${fmt(o.v)}</title></path>`;
+      b = b1;
+    });
+    a = a1;
+  }
+  const pctIng = x.ingresos > 0 ? Math.round(total / x.ingresos * 100) : null;
+  $('#anillo').innerHTML = `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Reparto del gasto">${inner}${outer}
+    <text x="110" y="104" text-anchor="middle" style="font-size:11px">${anilloModo === 'todo' ? 'sale en total' : 'gastos'}</text>
+    <text x="110" y="124" text-anchor="middle" style="font-size:19px;font-weight:700;fill:var(--ink)">${esc(fmt0(total))}</text>
+    ${pctIng != null ? `<text x="110" y="141" text-anchor="middle" style="font-size:10.5px">${pctIng} % de lo que entra</text>` : ''}</svg>`;
+  const top = datos.flatMap(d => d.cats.map((o, i) => ({ ...o, g: d.g, op: Math.max(0.35, 0.95 - i * 0.12) }))).sort((p, q) => q.v - p.v).slice(0, 8);
+  $('#anLeyenda').innerHTML = datos.map(d => `<li class="lg-g"><span><i style="background:${COLOR_G[d.g]}"></i>${esc(GRUPO[d.g].nombre)}</span><b>${fmt0(d.v)} <small>${Math.round(d.v / total * 100)} %</small></b></li>`).join('')
+    + `<li class="lg-sep">Las que más pesan</li>` + top.map(o => `<li data-c="${o.c.id}" style="cursor:pointer"><span><i style="background:${COLOR_G[o.g]};opacity:${o.op}"></i>${o.c.emoji} ${esc(o.c.nombre)}</span><b>${fmt0(o.v)} <small>${Math.round(o.v / total * 100)} %</small></b></li>`).join('');
+}
+const irACat = id => { lista = { ...lista, mes: curMes, cat: id, rev: false, q: '', n: 150 }; verTab('movs'); };
+$('#anillo').onclick = e => { const p = e.target.closest('[data-c]'); if (p) irACat(p.dataset.c); };
+$('#anLeyenda').onclick = e => { const p = e.target.closest('[data-c]'); if (p) irACat(p.dataset.c); };
+$('#anSeg').onclick = e => { const b = e.target.closest('[data-an]'); if (b) { anilloModo = b.dataset.an; pintar(); } };
+
 const leerPlegados = () => { try { return JSON.parse(localStorage.getItem('finanzas-plegados')) || ['neu']; } catch (e) { return ['neu']; } };
 $('#mGrupos').onclick = e => {
   const gh = e.target.closest('.gh');
@@ -546,11 +588,11 @@ function pintarPatrimonio() {
   $('#pAsig').innerHTML = `<p class="small" style="margin-top:0">Reparto de lo invertido (${fmt0(a.inv)}); el efectivo va aparte, medido en meses de gastos cubiertos.</p>` +
     a.filas.map(f => `<div class="asig"><div class="n">${esc(f.nombre)}<small>${pct(f.pct / 100, 0)} · ${fmt0(f.valor)}${Math.abs(f.ajuste) >= 50 ? ` · ${f.ajuste > 0 ? 'faltan' : 'sobran'} ${fmt0(Math.abs(f.ajuste))}` : ''}</small><div class="dbar"><i style="width:${Math.min(100, f.pct)}%"></i><u style="left:${Math.min(100, f.obj)}%"></u></div></div><input data-asig="${f.id}" inputmode="numeric" value="${f.obj}" aria-label="Objetivo %"></div>`).join('') +
     (a.sumaObj !== 100 ? `<p class="small ko-txt">Los objetivos suman ${a.sumaObj} %, deberían sumar 100 %.</p>` : '') +
-    `<div class="kpi">Efectivo <b>${fmt0(a.efectivo)}</b> + fondo de emergencia <b>${fmt0(a.fe)}</b> = ${a.mesesCubiertos == null ? '—' : `<b>${a.mesesCubiertos.toFixed(1).replace('.', ',')} meses</b> de gastos (media ${fmt0(a.gastoMedio)}/mes)`}.<br>Fondo de emergencia: ${fmt0(a.fe)} de ${fmt0(a.feMeta)} (${a.feMeta ? Math.round(a.fe / a.feMeta * 100) : 0} %).</div>
-    <div class="two"><div><label for="feMeta">Meta fondo emergencia</label><input id="feMeta" inputmode="decimal" value="${String(a.feMeta).replace('.', ',')}"></div><div style="display:flex;align-items:flex-end"><button class="btn" id="asigOk" style="margin:0">Guardar objetivos</button></div></div>`;
+    `<div class="kpi">Efectivo <b>${fmt0(a.efectivo)}</b> + fondo de emergencia <b>${fmt0(a.fe)}</b> = ${a.mesesCubiertos == null ? '—' : `<b>${a.mesesCubiertos.toFixed(1).replace('.', ',')} meses</b> de gastos (media ${fmt0(a.gastoMedio)}/mes)`}.<br>Fondo de emergencia: ${fmt0(a.fe)} de ${fmt0(a.feMeta)} (${a.feMeta ? Math.round(a.fe / a.feMeta * 100) : 0} %)${a.fe < a.feMeta ? ` · faltan <b>${fmt0(a.feMeta - a.fe)}</b>` : ' · <span class="pos">completo</span>'}.<br><small style="color:var(--mut)">Meta = ${a.feMeses} meses × gasto medio de los 3 últimos meses completos; se recalcula sola cada mes.</small></div>
+    <div class="two"><div><label for="feMeses">Meses de gasto en el fondo</label><input id="feMeses" inputmode="numeric" value="${a.feMeses}"></div><div style="display:flex;align-items:flex-end"><button class="btn" id="asigOk" style="margin:0">Guardar objetivos</button></div></div>`;
   $('#asigOk').onclick = () => {
     const o = {}; $$('[data-asig]').forEach(i => o[i.dataset.asig] = Number(i.value) || 0);
-    S.guardarAj({ asignacion: o, fe: { meta: leerImporte($('#feMeta').value) || 0 } }).then(() => toast('Objetivos guardados')).catch(fallo);
+    S.guardarAj({ asignacion: o, fe: { meses: Math.max(1, Number($('#feMeses').value) || 3) } }).then(() => toast('Objetivos guardados')).catch(fallo);
   };
 
   // pasivos

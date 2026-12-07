@@ -4,7 +4,7 @@
   --bg:#060c0a; --bg2:#0a1411; --card:#0e1915; --card2:#13221d; --line:#1d3029; --line2:#27403a;
   --ink:#e8f3ee; --mut:#86a197; --dim:#5b7369;
   --green:#22e07a; --green-l:rgba(34,224,122,.14); --red:#ff4d61; --red-l:rgba(255,77,97,.14);
-  --amber:#ffb81c; --amber-l:rgba(255,184,28,.14); --blue:#3da5ff; --blue-l:rgba(61,165,255,.14);
+  --amber:#ffb81c; --amber-l:rgba(255,184,28,.14); --blue:#3da5ff; --blue-l:rgba(61,165,255,.14); --violet:#a78bfa;
   --r:14px; --sh:0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.35);
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --sans:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -15,7 +15,7 @@
   --bg:#eef4f1; --bg2:#e4ede8; --card:#ffffff; --card2:#f3f8f5; --line:#dbe7e1; --line2:#c8d9d0;
   --ink:#0b1a13; --mut:#587266; --dim:#8aa197;
   --green:#0eae5c; --green-l:rgba(14,174,92,.12); --red:#e5243b; --red-l:rgba(229,36,59,.1);
-  --amber:#f59e0b; --amber-l:rgba(245,158,11,.12); --blue:#1f7ae0; --blue-l:rgba(31,122,224,.1);
+  --amber:#f59e0b; --amber-l:rgba(245,158,11,.12); --blue:#1f7ae0; --blue-l:rgba(31,122,224,.1); --violet:#7c5ce0;
   --sh:0 0 0 1px var(--line), 0 4px 14px rgba(10,40,25,.06);
   color-scheme:light;
 }
@@ -246,3 +246,14 @@ nav.tabs button.on svg{filter:drop-shadow(0 0 6px var(--acc-glow))}
 .tabla th{color:var(--mut);font-weight:500;font-family:var(--sans)}
 .tabla tr.proy td{color:var(--dim);font-style:italic}
 .tabla tr.cur td{background:var(--acc-l)}
+
+/* ---- anillos ---- */
+.anillo{display:flex;justify-content:center;margin:12px 0 4px}
+.anillo svg path{stroke:var(--card);stroke-width:1}
+.anillo svg path[data-c]:hover{fill-opacity:1}
+.leyenda li{font-size:.84rem}
+.leyenda li span{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.leyenda li i{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
+.leyenda li b small{color:var(--mut);font-weight:500;margin-left:4px}
+.leyenda .lg-g{font-weight:600}
+.leyenda .lg-sep{font-size:.68rem;color:var(--acc);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;border-top:0;padding-top:12px}
