@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Finanzas</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header>
+  <div class="hd-top"><span id="hdHola">Finanzas</span><span class="sync"><i class="dot" id="syncDot"></i><span id="syncTxt">En este dispositivo</span></span></div>
+  <div class="total-lbl">Te quedan esta semana <small>(día a día)</small></div>
+  <div class="total" id="left">0,00 €</div>
+  <div class="prog" id="prog"><i id="progBar" style="width:0"></i></div>
+  <div class="acc">
+    <div><span id="ahLbl">Ahorro real del mes</span><br><b id="ahMes">0,00 €</b></div>
+    <div style="text-align:right">Ahorro del año<br><b id="ahAnio">0,00 €</b></div>
+  </div>
+</header>
+
+<main>
+  <div class="aviso" id="aviso" hidden></div>
+  <button class="aviso revisar" id="revisarBanner" hidden></button>
+
+  <!-- ============ INICIO ============ -->
+  <div class="page" data-page="inicio">
+    <section class="card" id="formCard"></section>
+    <section class="card">
+      <div class="nav">
+        <button id="prev" aria-label="Semana anterior">‹</button>
+        <div class="lbl" id="semLbl"></div>
+        <button id="next" aria-label="Semana siguiente">›</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="v" id="sBud">0 €</div><div class="l">Presupuesto</div></div>
+        <div class="stat out"><div class="v" id="sOut">0 €</div><div class="l">Día a día</div></div>
+        <div class="stat" id="sBalBox"><div class="v" id="sBal">0 €</div><div class="l" id="sBalLbl">Te quedan</div></div>
+      </div>
+      <div class="cats" id="sCats"></div>
+      <ul class="movs" id="sMovs"></ul>
+    </section>
+  </div>
+
+  <!-- ============ MES ============ -->
+  <div class="page" data-page="mes" hidden>
+    <section class="card">
+      <div class="nav">
+        <button id="mPrev" aria-label="Mes anterior">‹</button>
+        <div class="lbl" id="mLbl"></div>
+        <button id="mNext" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="stats s4">
+        <div class="stat"><div class="v" id="mIng">0</div><div class="l">Ingresos</div></div>
+        <div class="stat out"><div class="v" id="mGas">0</div><div class="l">Gastos</div></div>
+        <div class="stat" id="mAhBox"><div class="v" id="mAh">0</div><div class="l" id="mAhLbl">Ahorro</div></div>
+        <div class="stat"><div class="v" id="mInv">0</div><div class="l">Inversión</div></div>
+      </div>
+      <p class="small" id="mResumen"></p>
+    </section>
+    <div id="mGrupos"></div>
+    <label class="chk" style="margin:0 4px 14px"><input type="checkbox" id="mTodas">Ver también las categorías sin movimientos ni presupuesto</label>
+  </div>
+
+  <!-- ============ MOVIMIENTOS ============ -->
+  <div class="page" data-page="movs" hidden>
+    <section class="card">
+      <input id="q" type="search" placeholder="Buscar concepto, importe…" autocomplete="off">
+      <div class="filtros">
+        <select id="fMes" aria-label="Mes"></select>
+        <select id="fCat" aria-label="Categoría"></select>
+      </div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="fRev">Solo los que hay que revisar</label>
+      <p class="small" id="fTotal"></p>
+      <ul class="movs" id="lMovs"></ul>
+      <button class="btn sec" id="lMas" hidden>Mostrar más</button>
+    </section>
+  </div>
+
+  <!-- ============ HISTORIAL ============ -->
+  <div class="page" data-page="historial" hidden>
+    <section class="card">
+      <div class="seg" id="histSeg">
+        <button class="on" data-h="mes">Meses</button>
+        <button data-h="año">Años</button>
+        <button data-h="semana">Semanas</button>
+      </div>
+      <p class="small" id="histNota"></p>
+      <div class="bars" id="bars"></div>
+      <div class="legend"><span><i style="background:var(--green)"></i>Ahorras</span><span><i style="background:var(--red)"></i>Gastas más de lo que entra</span><span><i style="background:var(--green);opacity:.5"></i>En curso</span></div>
+      <ul class="plist" id="plist"></ul>
+    </section>
+    <section class="card" id="lineaCard">
+      <h2>Ahorro acumulado</h2>
+      <div id="linea"></div>
+    </section>
+  </div>
+
+  <!-- ============ AJUSTES ============ -->
+  <div class="page" data-page="ajustes" hidden>
+    <section class="card">
+      <h2>Importar extracto del banco</h2>
+      <p class="small" style="margin-top:0">PDF de «Movimientos de cuenta» de Laboral Kutxa. Se lee en tu móvil u ordenador; no se sube el archivo. Si importas dos veces el mismo periodo, no se duplica nada.</p>
+      <button class="btn" id="importBtn">Elegir PDF…</button>
+      <input type="file" id="importFile" accept="application/pdf,.pdf" hidden>
+    </section>
+
+    <section class="card">
+      <h2>Cuenta</h2>
+      <p class="small" id="cuentaInfo" style="margin-top:0"></p>
+      <button class="btn" id="login">Entrar con Google</button>
+      <button class="btn sec" id="logout" hidden>Cerrar sesión</button>
+    </section>
+
+    <section class="card" id="hogarCard" hidden>
+      <h2>Hogar</h2>
+      <p class="small" id="hogarInfo" style="margin-top:0"></p>
+      <label for="miNombre">Tu nombre</label>
+      <div class="row"><input id="miNombre" autocomplete="off"><button class="btn inline sec" id="miNombreOk">Guardar</button></div>
+      <div id="invitarBox">
+        <label>Código para tu pareja</label>
+        <div class="row"><div class="code" id="hogarCodigo" style="flex:1"></div><button class="btn inline sec" id="copiarCodigo">Copiar</button></div>
+        <p class="small">Tu pareja entra con su cuenta de Google y pega este código en «Unirme a un hogar».</p>
+        <label for="unirCodigo">Unirme a un hogar</label>
+        <div class="row"><input id="unirCodigo" placeholder="Código de tu pareja" autocomplete="off"><button class="btn inline" id="unir">Unirme</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Presupuesto semanal del día a día</h2>
+      <p class="small" style="margin-top:0" id="semInfo"></p>
+      <div class="row"><input id="semanal" inputmode="decimal" autocomplete="off"><button class="btn inline" id="semanalOk">Guardar</button></div>
+      <button class="btn sec" id="semanalAuto">Volver al cálculo automático</button>
+    </section>
+
+    <section class="card">
+      <h2>Presupuestos mensuales</h2>
+      <p class="small" style="margin-top:0">Valores iniciales: tu previsión del Excel o, si no había, tu media real de enero a agosto. 0 = gasto puntual, sin semáforo. ☀️ = cuenta en el día a día.</p>
+      <div id="presList"></div>
+      <button class="btn" id="presOk">Guardar presupuestos</button>
+    </section>
+
+    <section class="card">
+      <h2>Mes contable</h2>
+      <p class="small" style="margin-top:0">Los movimientos cuyo concepto contenga este texto y lleguen a partir de ese día del mes cuentan para el mes siguiente.</p>
+      <div id="msList"></div>
+      <button class="btn sec" id="msAdd">Añadir otra</button>
+      <button class="btn" id="msOk">Guardar</button>
+    </section>
+
+    <section class="card" id="reglasCard">
+      <h2>Reglas aprendidas</h2>
+      <p class="small" style="margin-top:0">Se crean cuando corriges una categoría y marcas «Aplicar a todos».</p>
+      <ul class="plist" id="reglasList"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Copia de seguridad</h2>
+      <div class="two">
+        <button class="btn sec" id="exportar">Guardar copia</button>
+        <button class="btn sec" id="restaurarBtn">Recuperar copia</button>
+      </div>
+      <input type="file" id="restaurarFile" accept="application/json,.json" hidden>
+      <p class="small">Guarda todos los movimientos y ajustes del hogar en un archivo .json.</p>
+    </section>
+
+    <section class="card">
+      <h2>Zona peligrosa</h2>
+      <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
+    </section>
+    <p class="small" style="text-align:center;margin-bottom:12px">Etapa 1 · v0.2</p>
+  </div>
+</main>
+
+<nav class="tabs"><div>
+  <button class="on" data-tab="inicio"><span>🏠</span>Inicio</button>
+  <button data-tab="mes"><span>📊</span>Mes</button>
+  <button data-tab="movs"><span>🧾</span>Movimientos</button>
+  <button data-tab="historial"><span>📈</span>Historial</button>
+  <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
+</div></nav>
+
+<div class="sheet-bg" id="editBg" hidden><div class="sheet" id="editSheet"></div></div>
+<div class="sheet-bg" id="catBg" hidden><div class="sheet">
+  <div class="tit"><span>Categoría</span><button class="x" id="catX" aria-label="Cerrar">✕</button></div>
+  <div id="catGrid"></div>
+</div></div>
+<div class="sheet-bg" id="impBg" hidden><div class="sheet" id="impSheet"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
