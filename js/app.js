@@ -2,7 +2,7 @@ import { crearStore } from './store.js';
 import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport } from './importador.js';
-import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, getPrecios, actualizarPrecios, buscarCripto, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
+import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -576,7 +576,7 @@ function abrirPlataforma(pid) {
   const p = P.porPlataforma().find(x => x.id === pid);
   const h = hoja(`<div class="tit"><span>${p.emoji} ${esc(p.nombre)}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
     ${p.banco ? `<p class="small" style="margin-top:0">El efectivo del banco sale del saldo del último extracto${p.banco ? ` (${fmt(p.banco.saldo)} el ${esc(etiquetaDia(p.banco.fecha))})` : ''}. Aquí puedes añadir otras cosas que tengas en Laboral Kutxa.</p>` : ''}
-    <div id="actList">${p.activos.map(a => `<div class="act" data-act="${esc(a.id)}"><span><b>${esc(a.nombre || a.ticker || a.simbolo)}</b><br><small>${a.tipo === 'cripto' || a.tipo === 'bolsa' ? `${fmtCant(a.cantidad)} × ${a.precio == null ? 'sin precio' : fmt(a.precio)}` : 'saldo en €'} · ${esc(CLASE[claseActivo(a)].nombre)}</small></span><span class="v">${a.valor == null ? '—' : fmt(a.valor)}</span></div>`).join('') || '<p class="small">Todavía no has apuntado nada aquí.</p>'}</div>
+    <div id="actList">${p.activos.map(a => `<div class="act" data-act="${esc(a.id)}"><span><b>${esc(a.nombre || a.ticker || a.simbolo)}</b>${a.tipo === 'bolsa' && a.nombre !== a.ticker ? ` <small>${esc(a.ticker)}</small>` : ''}<br><small>${a.tipo === 'cripto' || a.tipo === 'bolsa' ? `${fmtCant(a.cantidad)} × ${a.precio == null ? 'sin precio' : fmt(a.precio)}` : 'saldo en €'} · ${esc(CLASE[claseActivo(a)].nombre)}</small></span><span class="v">${a.valor == null ? '—' : fmt(a.valor)}</span></div>`).join('') || '<p class="small">Todavía no has apuntado nada aquí.</p>'}</div>
     <button class="btn" id="actAdd">Añadir activo</button>`);
   h.el.querySelector('#actAdd').onclick = () => { h.cerrar(); editarActivo(pid, null); };
   h.el.querySelector('#actList').onclick = e => { const r = e.target.closest('[data-act]'); if (!r) return; h.cerrar(); editarActivo(pid, (S.aj.activos || []).find(a => a.id === r.dataset.act)); };
@@ -595,8 +595,10 @@ function editarActivo(pid, act) {
       <div class="res" id="aRes"></div><p class="small" id="aSel">${a.cgId ? `Elegida: <b>${esc(a.nombre)}</b> (${esc(String(a.simbolo || '').toUpperCase())})` : 'Busca y elige la moneda para que la app sepa su precio.'}</p>
       <label for="aCant">Cantidad</label><input id="aCant" inputmode="decimal" value="${a.cantidad != null ? String(a.cantidad).replace('.', ',') : ''}" placeholder="0,05">
       <label class="chk"><input type="checkbox" id="aFe" ${a.fe ? 'checked' : ''}><span>Es parte del fondo de emergencia</span></label>`;
-    else if (a.tipo === 'bolsa') c.innerHTML = `<label for="aTick">Ticker (como en Yahoo Finance)</label><input id="aTick" value="${esc(a.ticker || '')}" placeholder="AAPL, VWCE.DE, SAN.MC, IWDA.AS…" autocomplete="off" style="text-transform:uppercase">
-      <p class="small">Búscalo en finance.yahoo.com si dudas: el de bolsas europeas lleva sufijo (.DE Xetra, .MC Madrid, .AS Ámsterdam, .MI Milán, .L Londres). El precio se actualiza cada 3 horas los días laborables.</p>
+    else if (a.tipo === 'bolsa') c.innerHTML = `<label>Empresa o ETF</label><div class="row"><input id="aBusB" placeholder="Iberdrola, Apple, Vanguard All-World…" autocomplete="off"><button class="btn inline sec" id="aBusBOk">Buscar</button></div>
+      <div class="res" id="aResB"></div>
+      <label for="aTick">Ticker (formato Yahoo Finance)</label><input id="aTick" value="${esc(a.ticker || '')}" placeholder="Se rellena al elegir arriba" autocomplete="off" style="text-transform:uppercase">
+      <p class="small" id="aTickInfo">${a.nombre && a.nombre !== a.ticker ? esc(a.nombre) + ' · ' : ''}Si cotiza en varias bolsas, elige la de tu bróker (en Trade Republic y XTB suele valer la alemana o la de origen). El precio se actualiza cada 3 horas los días laborables.</p>
       <label for="aCant">Cantidad (participaciones)</label><input id="aCant" inputmode="decimal" value="${a.cantidad != null ? String(a.cantidad).replace('.', ',') : ''}">
       <label for="aPm">Precio en € mientras llega el automático (opcional)</label><input id="aPm" inputmode="decimal" value="${a.precioManual ? String(a.precioManual).replace('.', ',') : ''}">`;
     else c.innerHTML = `<label for="aNom">Nombre</label><input id="aNom" value="${esc(a.nombre || (a.tipo === 'efectivo' ? 'Efectivo' : ''))}" placeholder="${a.tipo === 'efectivo' ? 'Efectivo remunerado' : 'Perps Hyperliquid (colateral + PnL)'}">
@@ -611,6 +613,21 @@ function editarActivo(pid, act) {
         el.querySelector('#aRes').innerHTML = l.map(x => `<button data-cg="${esc(x.id)}" data-n="${esc(x.nombre)}" data-s="${esc(x.simbolo)}">${esc(x.nombre)} · ${esc(String(x.simbolo).toUpperCase())}${x.rank ? ` · #${x.rank}` : ''}</button>`).join('') || '<p class="small">Nada.</p>';
       } catch (err) { el.querySelector('#aRes').innerHTML = `<p class="small ko-txt">${esc(err.message)}</p>`; }
     };
+    if (a.tipo === 'bolsa') {
+      const busB = async () => {
+        const q = el.querySelector('#aBusB').value.trim(); if (!q) return;
+        const res = el.querySelector('#aResB');
+        res.innerHTML = '<p class="small">Buscando…</p>';
+        try {
+          const l = await buscarBolsa(q);
+          res.innerHTML = l.map(x => `<button ${x.yahoo ? `data-yt="${esc(x.yahoo)}" data-n="${esc(x.nombre)}"` : 'disabled'}><b>${esc(x.yahoo || x.simbolo)}</b> · ${esc(x.nombre)}<br><small style="color:var(--mut)">${esc(x.bolsa)} · ${esc(x.pais || '')} · ${esc(x.moneda || '')}${x.tipo ? ' · ' + esc(x.tipo) : ''}${x.yahoo ? '' : ' · bolsa no soportada'}</small></button>`).join('')
+            || `<p class="small">Nada. Prueba con otro nombre o <a href="https://finance.yahoo.com/lookup?s=${encodeURIComponent(q)}" target="_blank" rel="noopener">búscalo en Yahoo Finance</a>.</p>`;
+        } catch (err) { res.innerHTML = `<p class="small ko-txt">${esc(err.message)}. <a href="https://finance.yahoo.com/lookup?s=${encodeURIComponent(q)}" target="_blank" rel="noopener">Búscalo en Yahoo Finance</a> y escribe el ticker abajo.</p>`; }
+      };
+      el.querySelector('#aBusBOk').onclick = busB;
+      el.querySelector('#aBusB').onkeydown = e => { if (e.key === 'Enter') busB(); };
+      el.querySelector('#aResB').onclick = e => { const b = e.target.closest('[data-yt]'); if (!b) return; el.querySelector('#aTick').value = b.dataset.yt; a.nombre = b.dataset.n; el.querySelector('#aResB').innerHTML = ''; el.querySelector('#aTickInfo').textContent = `${b.dataset.n} · ${b.dataset.yt}`; };
+    }
     if (a.tipo === 'cripto') {
       el.querySelector('#aBusOk').onclick = bus;
       el.querySelector('#aBus').onkeydown = e => { if (e.key === 'Enter') bus(); };
@@ -623,7 +640,7 @@ function editarActivo(pid, act) {
     const v = id => el.querySelector(id)?.value;
     const n = { id: a.id, plat: pid, tipo: a.tipo };
     if (a.tipo === 'cripto') { if (!a.cgId) { toast('Busca y elige la moneda'); return; } Object.assign(n, { cgId: a.cgId, nombre: a.nombre, simbolo: a.simbolo, cantidad: leerImporte(v('#aCant')) || 0 }); }
-    else if (a.tipo === 'bolsa') { const t = (v('#aTick') || '').trim().toUpperCase(); if (!t) { toast('Pon el ticker'); return; } Object.assign(n, { ticker: t, nombre: t, cantidad: leerImporte(v('#aCant')) || 0 }); const pm = leerImporte(v('#aPm')); if (pm > 0) n.precioManual = pm; }
+    else if (a.tipo === 'bolsa') { const t = (v('#aTick') || '').trim().toUpperCase(); if (!t) { toast('Pon el ticker'); return; } Object.assign(n, { ticker: t, nombre: a.nombre && a.ticker !== t ? a.nombre : (a.nombre || t), cantidad: leerImporte(v('#aCant')) || 0 }); const pm = leerImporte(v('#aPm')); if (pm > 0) n.precioManual = pm; }
     else { Object.assign(n, { nombre: (v('#aNom') || '').trim() || 'Saldo', valor: leerImporte(v('#aVal')) || 0 }); if (a.tipo === 'manual') n.clase = v('#aCl'); }
     if (el.querySelector('#aFe')?.checked) n.fe = true;
     const l = (S.aj.activos || []).filter(x => x.id !== n.id).concat(n);

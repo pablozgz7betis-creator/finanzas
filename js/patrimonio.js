@@ -224,3 +224,29 @@ export function flujoAnual(S, C, anio) {
   }
   return { filas, par, medI: r2(medI), medG: r2(medG) };
 }
+
+// ---- buscar acciones/ETFs por nombre (Twelve Data, búsqueda pública) y traducir al ticker de Yahoo ----
+const SUFIJO = {
+  XNAS: '', XNYS: '', ARCX: '', BATS: '', XASE: '', XNGS: '', XNMS: '', XNCM: '', OTCM: '', XOTC: '', PINX: '', OTC: '',
+  XETR: '.DE', XFRA: '.F', XSTU: '.SG', XMUN: '.MU', XDUS: '.DU', XBER: '.BE', XHAM: '.HM',
+  XMAD: '.MC', BMEX: '.MC', XAMS: '.AS', XPAR: '.PA', XBRU: '.BR', XLIS: '.LS', XMIL: '.MI', MTAA: '.MI', ETFP: '.MI',
+  XLON: '.L', XSWX: '.SW', XVTX: '.SW', XSTO: '.ST', XCSE: '.CO', XHEL: '.HE', XOSL: '.OL', XWBO: '.VI', XDUB: '.IR',
+  XTSE: '.TO', XHKG: '.HK', XTKS: '.T', XASX: '.AX', XWAR: '.WA', XPRA: '.PR',
+};
+const PREF = ['XMAD', 'BMEX', 'XETR', 'XNAS', 'XNYS', 'XAMS', 'XPAR', 'XMIL', 'XLON'];
+export async function buscarBolsa(q) {
+  const r = await fetch(`https://api.twelvedata.com/symbol_search?symbol=${encodeURIComponent(q)}&outputsize=30`);
+  if (!r.ok) throw new Error('El buscador no responde');
+  const j = await r.json();
+  if (j.status === 'error') throw new Error(j.message || 'El buscador no responde');
+  return (j.data || []).filter(x => /stock|etf|fund|common|depositary/i.test(x.instrument_type || 'stock'))
+    .map(x => {
+      const suf = SUFIJO[x.mic_code];
+      let sym = String(x.symbol);
+      if (x.mic_code === 'XHKG') sym = sym.padStart(4, '0');
+      return { nombre: x.instrument_name, simbolo: x.symbol, bolsa: x.exchange, mic: x.mic_code, pais: x.country, moneda: x.currency, tipo: x.instrument_type,
+        yahoo: suf == null ? null : (sym.replace(/\//g, '-') + suf) };
+    })
+    .sort((a, b) => (a.yahoo ? 0 : 1) - (b.yahoo ? 0 : 1) || (PREF.indexOf(a.mic) + 1 || 99) - (PREF.indexOf(b.mic) + 1 || 99))
+    .slice(0, 12);
+}
