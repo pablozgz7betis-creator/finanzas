@@ -111,7 +111,7 @@ export function crearPatrimonio(S, C) {
   }
 
   // ---- pasivos: amortización francesa con los pagos reales encontrados en el banco ----
-  function estadoPasivo(p) {
+  function estadoPasivo(p, hastaK = null) {
     // pagos encontrados en el banco: por el texto del recibo o, si no se ha puesto, por "PRESTAMO" + importe igual a la cuota
     const tokens = String(p.buscar || '').split(',').map(x => norm(x)).filter(Boolean);
     const esPago = m => tokens.length ? tokens.some(t => norm(m.concepto).includes(t))
@@ -121,8 +121,8 @@ export function crearPatrimonio(S, C) {
     const ultimoPagoBanco = Object.keys(pagos).sort().pop() || null;
     const i = p.tae ? Math.pow(1 + p.tae / 100, 1 / 12) - 1 : 0;
     let pend = Number(p.pendiente) || 0, intereses = 0, pagadaEn = null;
-    const hoyK = ym(hoyIso());
-    for (let k = sigMes(ym(p.aFecha)); k <= hoyK && pend > 0.005; k = sigMes(k)) {
+    const hoyK = ym(hoyIso()), limite = hastaK && hastaK < hoyK ? hastaK : hoyK;
+    for (let k = sigMes(ym(p.aFecha)); k <= limite && pend > 0.005; k = sigMes(k)) {
       const pagado = (k > ym(p.aFecha) ? pagos[k] : undefined) ?? (k < hoyK && p.cuota ? p.cuota : 0);
       if (!pagado) continue;
       const int = pend * i; intereses += int; pend = Math.max(0, pend - (pagado - int));
@@ -140,9 +140,22 @@ export function crearPatrimonio(S, C) {
     // incoherencia: según los datos ya estaría pagada, pero el banco la sigue cobrando después
     const incoherente = pagadaEn && ultimoPagoBanco && ultimoPagoBanco > pagadaEn ? ultimoPagoBanco : null;
     return { ...p, pendienteHoy: r2(pend), interesesPagados: r2(intereses), interesesFuturos: r2(futuro), mesesRestantes: meses,
-      fin: nunca ? null : fin, nunca, pagada: pend <= 0.005, pagadaEn, ultimoPagoBanco, incoherente, pagosDetectados: Object.keys(pagos).length,
+      fin: nunca ? null : fin, nunca, _pagos: pagos, pagada: pend <= 0.005, pagadaEn, ultimoPagoBanco, incoherente, pagosDetectados: Object.keys(pagos).length,
       costeAnual: r2(pend * (p.tae || 0) / 100), sinTae: p.tae == null || p.tae === '' };
   }
+  // deudas pendientes al final de un mes pasado (estimación con los pagos del banco o la cuota)
+  // Para meses anteriores a la fecha del pendiente se reconstruye hacia atrás con los pagos del banco;
+  // si no hay ningún pago de ese préstamo hasta ese mes, se entiende que aún no existía.
+  function pendienteEn(p, k) {
+    if (k >= ym(p.aFecha)) return estadoPasivo(p, k).pendienteHoy;
+    const e = estadoPasivo(p), pagos = e._pagos || {};
+    if (!Object.keys(pagos).some(m => m <= k)) return 0;
+    const i = p.tae ? Math.pow(1 + p.tae / 100, 1 / 12) - 1 : 0;
+    let pend = Number(p.pendiente) || 0;
+    for (let m = antMes(ym(p.aFecha)); m > k; m = antMes(m)) pend = (pend + (pagos[m] ?? p.cuota ?? 0)) / (1 + i);
+    return r2(pend);
+  }
+  const deudasEn = k => r2(pasivos.filter(p => !p.cerrado).reduce((s, p) => s + pendienteEn(p, k), 0));
   const estadoPasivos = () => pasivos.filter(p => !p.cerrado).map(estadoPasivo).filter(p => p.pendienteHoy > 0.005 || !p.fin);
 
   function resumen() {
@@ -188,10 +201,10 @@ export function crearPatrimonio(S, C) {
     return { desde: k0, inicial: ini, aportado, valorHoy, ganancia: r2(valorHoy - aportado), tir: xirr(flujos), faltanPrecios: activos.some(a => valorActivo(a) == null) };
   }
 
-  return { saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
+  return { deudasEn, saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
 }
 
-const finMes = k => { const [y, m] = k.split('-').map(Number); return `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+export const finMes = k => { const [y, m] = k.split('-').map(Number); return `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
 
 export function xirr(flujos) {
   if (flujos.length < 2 || !flujos.some(f => f.v > 0) || !flujos.some(f => f.v < 0)) return null;
@@ -207,8 +220,8 @@ export function xirr(flujos) {
 
 // ---- foto automática del mes en curso (se va actualizando y queda fija al cambiar de mes) ----
 export function fotoActual(P) {
-  const r = P.resumen(), c = r.clases;
-  return { efectivo: c.efectivo, fe: c.fe, cripto: c.cripto, tradfi: c.tradfi, materias: c.materias, inmob: c.inmob, pasivos: r.totalPasivos, origen: 'auto', ts: Date.now() };
+  const r = P.resumen(), c = r.clases, b = P.saldoBanco();
+  return { banco: b ? b.saldo : 0, bancoFecha: b ? b.fecha : null, efectivo: c.efectivo, fe: c.fe, cripto: c.cripto, tradfi: c.tradfi, materias: c.materias, inmob: c.inmob, pasivos: r.totalPasivos, origen: 'auto', ts: Date.now() };
 }
 
 // ---- flujo de caja: real hasta el mes en curso y proyección después ----

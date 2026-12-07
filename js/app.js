@@ -2,7 +2,7 @@ import { crearStore } from './store.js';
 import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport } from './importador.js';
-import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
+import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -739,13 +739,25 @@ function editarPasivo(p0) {
 // ---- fotos mensuales ----
 $('#pFotos').onclick = e => { const r = e.target.closest('[data-foto]'); if (r) editarFoto(r.dataset.foto); };
 $('#fotoAdd').onclick = () => { const ks = Object.keys(fotosDe()).sort(); let k = ks.length ? ks[0] : ym(hoyIso()); for (let x = ks[0]; x && x < ym(hoyIso()); x = sigMes(x)) if (!fotosDe()[x]) { k = x; break; } editarFoto(k, true); };
+// propuesta para un mes que falta: efectivo = saldo del banco a fin de mes; deudas = calculadas; inversiones = las del mes anterior guardado
+function propuestaFoto(k) {
+  const prev = Object.keys(fotosDe()).filter(x => x < k).sort().pop(), fp = prev ? fotosDe()[prev] : {};
+  const b = P.saldoBanco(finMes(k));
+  return { efectivo: b ? b.saldo : (fp.efectivo || 0), fe: fp.fe || 0, cripto: fp.cripto || 0, tradfi: fp.tradfi || 0, materias: fp.materias || 0, inmob: fp.inmob || 0,
+    pasivos: P.deudasEn(k), _prev: prev, _banco: !!b };
+}
 function editarFoto(k, nueva = false) {
-  const f = fotosDe()[k] || { efectivo: 0, fe: 0, cripto: 0, tradfi: 0, materias: 0, inmob: 0, pasivos: 0 };
+  const f = fotosDe()[k] || propuestaFoto(k);
   const campos = [['efectivo', 'Efectivo en cuenta'], ['fe', 'Fondo de emergencia'], ['cripto', 'Cripto'], ['tradfi', 'Acciones / ETFs'], ['materias', 'Materias primas'], ['inmob', 'Inmobiliario'], ['pasivos', 'Deudas pendientes']];
   const h = hoja(`<div class="tit"><span>Balance de ${nueva ? '…' : esc(etiquetaMesK(k).toLowerCase())}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
-    ${nueva ? `<label for="fk">Mes</label><input id="fk" type="month" value="${k}">` : ''}
+    ${nueva ? `<label for="fk">Mes</label><input id="fk" type="month" value="${k}"><p class="small" id="fNotaP">${f._banco ? 'Efectivo: saldo del banco a fin de mes. ' : ''}Deudas: calculadas con tus préstamos.${f._prev ? ` Cripto y acciones: copiadas de ${esc(etiquetaMesK(f._prev).toLowerCase())}; pon lo que valían ese mes.` : ''}</p>` : ''}
     ${campos.map(([id, n]) => `<label for="f_${id}">${n}</label><input id="f_${id}" inputmode="decimal" value="${String(f[id] || 0).replace('.', ',')}">`).join('')}
     <button class="btn" id="fOk">Guardar</button>${!nueva ? '<button class="btn danger" id="fDel">Borrar este mes</button>' : ''}`);
+  if (nueva) h.el.querySelector('#fk').onchange = e => {
+    const pf = propuestaFoto(e.target.value || k);
+    campos.forEach(([id]) => h.el.querySelector('#f_' + id).value = String(pf[id] || 0).replace('.', ','));
+    h.el.querySelector('#fNotaP').textContent = `${pf._banco ? 'Efectivo: saldo del banco a fin de mes. ' : ''}Deudas: calculadas con tus préstamos.${pf._prev ? ` Cripto y acciones: copiadas de ${etiquetaMesK(pf._prev).toLowerCase()}; pon lo que valían ese mes.` : ''}`;
+  };
   h.el.querySelector('#fOk').onclick = async () => {
     const kk = nueva ? h.el.querySelector('#fk').value : k; if (!kk) return;
     const nf = { origen: 'manual', ts: Date.now() }; campos.forEach(([id]) => nf[id] = leerImporte(h.el.querySelector('#f_' + id).value) || 0);
@@ -761,6 +773,13 @@ let fotoGuardando = false;
 async function fotoAuto() {
   if (fotoGuardando || S.modo !== 'nube' || !S.hogar?.miembros?.length || !getPrecios().ts) return;
   const k = ym(hoyIso()), act = fotosDe()[k];
+  const ka = antMes(k), fa = fotosDe()[ka], ba = P.saldoBanco(finMes(ka));
+  if (fa && fa.origen === 'auto' && fa.banco != null && ba && ba.fecha.slice(0, 7) === ka && (fa.bancoFecha || '') < ba.fecha && Math.abs(ba.saldo - fa.banco) > 0.005) {
+    const cf = { ...fa, efectivo: r2(fa.efectivo - fa.banco + ba.saldo), banco: ba.saldo, bancoFecha: ba.fecha };
+    fotoGuardando = true;
+    try { await S.guardarAj({ fotos: { ...fotosDe(), [ka]: cf } }); } catch (e) { console.warn(e); } finally { fotoGuardando = false; }
+    return;
+  }
   if (act && act.origen === 'manual') return;
   const nf = fotoActual(P);
   if (act && Math.abs(netoFoto(act) - netoFoto(nf)) < 1 && Date.now() - (act.ts || 0) < 6 * 3600e3) return;
