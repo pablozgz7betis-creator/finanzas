@@ -83,19 +83,56 @@
     </section>
   </div>
 
+  <!-- ============ PATRIMONIO ============ -->
+  <div class="page" data-page="patri" hidden>
+    <section class="card">
+      <div class="big-lbl">Patrimonio neto</div>
+      <div class="big" id="pNeto">—</div>
+      <div class="stats" style="margin-top:10px">
+        <div class="stat"><div class="v" id="pAct">0</div><div class="l">Activos</div></div>
+        <div class="stat out"><div class="v" id="pPasT">0</div><div class="l">Deudas</div></div>
+        <div class="stat"><div class="v" id="pVar">—</div><div class="l" id="pVarL">vs mes anterior</div></div>
+      </div>
+      <p class="small" id="pPrecios"></p>
+      <button class="btn sec" id="pRefresh">Actualizar precios</button>
+    </section>
+    <section class="card"><h2>Plataformas</h2><p class="small" style="margin-top:0">Toca una para apuntar qué tienes (cantidad de acciones o criptos, o el saldo en euros).</p><div id="pPlats"></div></section>
+    <section class="card"><h2>Rentabilidad frente a la deuda</h2><div id="pTir"></div></section>
+    <section class="card"><h2>Asignación</h2><div id="pAsig"></div></section>
+    <section class="card"><h2>Deudas</h2><div id="pPas"></div><button class="btn sec" id="pasAdd">Añadir deuda</button></section>
+    <section class="card"><h2>Balance mes a mes</h2><p class="small" style="margin-top:0">El mes en curso se guarda solo cada vez que abres la app; al cambiar de mes queda fijo. Toca un mes para corregirlo.</p><div id="pFotosG"></div><ul class="plist" id="pFotos"></ul><button class="btn sec" id="fotoAdd">Añadir un mes a mano</button></section>
+  </div>
+
   <!-- ============ HISTORIAL ============ -->
   <div class="page" data-page="historial" hidden>
-    <section class="card">
+    <section class="card" id="histCard">
       <div class="seg" id="histSeg">
         <button class="on" data-h="mes">Meses</button>
         <button data-h="año">Años</button>
         <button data-h="semana">Semanas</button>
+        <button data-h="flujo">Flujo</button>
       </div>
       <p class="small" id="histNota"></p>
       <div class="bars" id="bars"></div>
       <div class="legend"><span><i style="background:var(--green)"></i>Ahorras</span><span><i style="background:var(--red)"></i>Gastas más de lo que entra</span><span><i style="background:var(--green);opacity:.5"></i>En curso</span></div>
       <ul class="plist" id="plist"></ul>
     </section>
+    <div id="flujoBox" hidden>
+      <section class="card">
+        <div class="nav"><button id="fPrev" aria-label="Año anterior">‹</button><div class="lbl" id="fLbl"></div><button id="fNext" aria-label="Año siguiente">›</button></div>
+        <div id="fGraf"></div>
+        <div class="legend"><span><i style="background:#0f766e"></i>Saldo total acumulado</span><span><i style="background:#3b82f6"></i>Saldo líquido acumulado</span><span><i style="background:#94a3b8"></i>Objetivos</span></div>
+        <p class="small" id="fNota"></p>
+        <div class="scroll"><table class="tabla" id="fTabla"></table></div>
+      </section>
+      <section class="card">
+        <h2>Objetivos y supuestos</h2>
+        <div class="two"><div><label for="fpInv">Aporte a inversión / mes</label><input id="fpInv" inputmode="decimal"></div><div><label for="fpLiq">Objetivo líquido / mes</label><input id="fpLiq" inputmode="decimal"></div></div>
+        <label for="fpTot">Objetivo total / mes (flujo neto)</label><input id="fpTot" inputmode="decimal">
+        <button class="btn" id="fpOk">Guardar</button>
+        <p class="small">Los meses que faltan se proyectan con la media de ingresos y gastos de los 3 últimos meses completos y el aporte a inversión indicado.</p>
+      </section>
+    </div>
     <section class="card" id="lineaCard">
       <h2>Ahorro acumulado</h2>
       <div id="linea"></div>
@@ -182,7 +219,7 @@
       <h2>Zona peligrosa</h2>
       <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
     </section>
-    <p class="small" style="text-align:center;margin-bottom:12px">Etapa 1 · v0.3</p>
+    <p class="small" style="text-align:center;margin-bottom:12px">v0.4 · bloque 2</p>
   </div>
 </main>
 
@@ -190,7 +227,8 @@
   <button class="on" data-tab="inicio"><span>🏠</span>Inicio</button>
   <button data-tab="mes"><span>📊</span>Mes</button>
   <button data-tab="movs"><span>🧾</span>Movimientos</button>
-  <button data-tab="historial"><span>📈</span>Historial</button>
+  <button data-tab="patri"><span>💼</span>Patrimonio</button>
+  <button data-tab="historial"><span>📈</span>Evolución</button>
   <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
 </div></nav>
 

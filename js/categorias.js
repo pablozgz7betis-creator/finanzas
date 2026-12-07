@@ -77,10 +77,11 @@ export const CATEGORIAS = [
   c('ia', 'IA / Google Play', 'dis', '🤖', 22),
   c('apps', 'Apps', 'dis', '📲'),
 
+  c('trade_republic', 'Trade Republic', 'inv', '🏦'),
   c('xtb', 'XTB (acciones)', 'inv', '📈'),
   c('etfs', 'ETFs', 'inv', '📈'),
   c('kraken', 'Kraken', 'inv', '🪙'),
-  c('coinex', 'CoinEx', 'inv', '🪙'),
+  c('coinex', 'CoinEx (cerrada)', 'inv', '🪙'),
   c('hyperliquid', 'Hyperliquid', 'inv', '🪙'),
   c('criptan', 'Criptan', 'inv', '🪙'),
   c('airdrops', 'Airdrops', 'inv', '🪂'),
@@ -137,6 +138,7 @@ const R = [
   [/just eat|glovo|bar |rest|rtte |cafeteria|kebab|cerveceria|taberna|sushi|vermut|pizza|bodegon|montaditos|cafe|meraki|ginos|amorino|llao|tartine|papa arruga|iberica stadium|seminario|jauja|tarba|selvatik|templo|esquini|ambigu|la santa|don g|sidreria|picoteo|cena|eboca|vending|shingari|decima hostelera|destileria|encina|athletico|japibar|latas|bebidas|torreta|coliseo|pedro cerbuna|mama cristina|la barriga/, null, 'restaurantes'],
   [/cines|eventos aragon|formigal|^gta$|singularu|indigo audiorama|club tiro|club futbol|decimo|entrada$/, null, 'ocio_pablo?'],
   [/amazon|amzn|aliexpress|regalo|cumpleanos|floristeria|libreria|papeleria|copisteria|equipa|hello kitty|visto bueno|carmen yolanda|maria amparo|patricia olaria|dolaka|registro|temu/, null, 'regalos'],
+  [/trade republic/, null, 'trade_republic'],
   [/^xtb|xtb s\.a\./, null, 'xtb'], [/^kraken|psd2 payment/, null, 'kraken'], [/finseven/, null, 'coinex'],
   [/^trader$|^prueba$/, null, 'inv_otros'],
 ];

@@ -122,6 +122,8 @@ export function crearStore() {
     delMany: ids => enLotes(ids, (b, id) => b.delete(mdoc(id))),
     aj: p => { const o = {}; for (const k in p) o['aj.' + k] = p[k]; return F.fs.updateDoc(hdoc(), o); },
     nombre: n => F.fs.updateDoc(hdoc(), { [`perfiles.${S.usuario.uid}.nombre`]: n }),
+    // lista pública de tickers de bolsa (solo los símbolos, sin cantidades) para que la GitHub Action busque sus precios
+    publico: tickers => F.fs.setDoc(F.fs.doc(F.db, 'publico', S.hogar.id), { tickers, ts: Date.now() }),
   };
   const impl = () => S.modo === 'nube' ? N : L;
 
@@ -138,6 +140,7 @@ export function crearStore() {
     delMany: ids => impl().delMany(ids),
     guardarAj: p => impl().aj(p),
     miNombre: n => impl().nombre(n),
+    publicarTickers: t => S.modo === 'nube' ? N.publico(t) : Promise.resolve(),
     async login() {
       await cargarFirebase();
       const p = new F.au.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });

@@ -1,0 +1,226 @@
+// Bloque 2: patrimonio. Plataformas, activos con cantidad y precio, pasivos con amortización, TIR, asignación,
+// fotos mensuales del balance y flujo de caja proyectado. Todo se guarda en los ajustes del hogar (aj.*).
+import { CAT, grupoDe } from './categorias.js';
+import { ym, hoyIso, r2, norm, parse } from './util.js';
+import { sigMes, antMes } from './calc.js';
+
+export const PLATAFORMAS = [
+  { id: 'lk', nombre: 'Laboral Kutxa', emoji: '🏦', banco: true, cats: [] },
+  { id: 'tr', nombre: 'Trade Republic', emoji: '🟢', cats: ['trade_republic'] },
+  { id: 'kraken', nombre: 'Kraken', emoji: '🐙', cats: ['kraken'] },
+  { id: 'hyperliquid', nombre: 'Hyperliquid', emoji: '💧', cats: ['hyperliquid'] },
+  { id: 'xtb', nombre: 'XTB', emoji: '📈', cats: ['xtb', 'etfs'] },
+];
+export const PLAT = Object.fromEntries(PLATAFORMAS.map(p => [p.id, p]));
+export const CLASES = [
+  { id: 'efectivo', nombre: 'Efectivo' }, { id: 'fe', nombre: 'Fondo de emergencia' },
+  { id: 'tradfi', nombre: 'TradFi (acciones, ETFs)' }, { id: 'cripto', nombre: 'Cripto' },
+  { id: 'materias', nombre: 'Materias primas (oro, plata)' }, { id: 'inmob', nombre: 'Inmobiliario' },
+];
+export const CLASE = Object.fromEntries(CLASES.map(c => [c.id, c]));
+// Reparto objetivo de lo INVERTIDO (el efectivo va aparte y se mide en meses de gastos cubiertos)
+export const ASIG_DEF = { tradfi: 30, cripto: 60, materias: 10, inmob: 0 };
+export const FE_DEF = { meta: 6540 };
+export const FLUJO_DEF = { aporteInv: 400, objLiquido: 545, objTotal: 945 };
+
+// Balance patrimonial del Excel (abr–ago 2026) como historial de partida
+export const FOTOS_EXCEL = {
+  '2026-04': { efectivo: 2300, cripto: 3500, tradfi: 200, fe: 0, materias: 0, inmob: 0, pasivos: 4596 },
+  '2026-05': { efectivo: 4000, cripto: 3900, tradfi: 200, fe: 0, materias: 0, inmob: 0, pasivos: 4328.3 },
+  '2026-06': { efectivo: 4200, cripto: 3900, tradfi: 200, fe: 0, materias: 0, inmob: 0, pasivos: 4060.6 },
+  '2026-07': { efectivo: 2500, cripto: 4100, tradfi: 800, fe: 500, materias: 0, inmob: 0, pasivos: 3792.9 },
+  '2026-08': { efectivo: 1700, cripto: 8400, tradfi: 1000, fe: 500, materias: 0, inmob: 0, pasivos: 3525.2 },
+};
+// Préstamo de inversión: son tres préstamos que se cobran juntos (133,85 + 67,37 + 66,48 = 267,70 €/mes)
+export const PASIVOS_DEF = [
+  { id: 'prest_inv', nombre: 'Préstamo inversión', cuota: 267.70, pendiente: 3525.20, aFecha: '2026-08-31', tae: null, buscar: '3334628454, 3334628993, 3334629484' },
+  { id: 'prest_1500', nombre: 'Préstamo 1.500 € (nov 2026)', cuota: null, pendiente: 1500, aFecha: '2026-11-11', tae: null, buscar: '3334632420' },
+];
+export const netoFoto = f => r2((f.efectivo || 0) + (f.fe || 0) + (f.cripto || 0) + (f.tradfi || 0) + (f.materias || 0) + (f.inmob || 0) - (f.pasivos || 0));
+
+// ---------------- precios ----------------
+// Cripto: CoinGecko en vivo (sin clave). Bolsa: precios.json, que actualiza una GitHub Action desde Yahoo Finance.
+const PKEY = 'finanzas-precios';
+let precios = (() => { try { return JSON.parse(localStorage.getItem(PKEY)) || { cg: {}, yf: {}, ts: 0, yfTs: null }; } catch (e) { return { cg: {}, yf: {}, ts: 0, yfTs: null }; } })();
+export const getPrecios = () => precios;
+export async function actualizarPrecios(activos, forzar = false) {
+  if (!forzar && Date.now() - (precios.ts || 0) < 5 * 60e3 && activos.every(a => a.tipo !== 'cripto' || precios.cg[a.cgId] != null)) return precios;
+  const ids = [...new Set(activos.filter(a => a.tipo === 'cripto' && a.cgId).map(a => a.cgId))];
+  const tareas = [];
+  if (ids.length) tareas.push(fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids.join(','))}&vs_currencies=eur`)
+    .then(r => r.ok ? r.json() : null).then(j => { if (j) for (const id of ids) if (j[id]?.eur != null) precios.cg[id] = j[id].eur; }).catch(() => { }));
+  tareas.push(fetch(`precios.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null)
+    .then(j => { if (j?.precios) { precios.yf = j.precios; precios.yfTs = j.ts; } }).catch(() => { }));
+  await Promise.all(tareas);
+  precios.ts = Date.now();
+  try { localStorage.setItem(PKEY, JSON.stringify(precios)); } catch (e) { }
+  return precios;
+}
+export async function buscarCripto(q) {
+  const r = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error('CoinGecko no responde');
+  return ((await r.json()).coins || []).slice(0, 8).map(c => ({ id: c.id, simbolo: c.symbol, nombre: c.name, rank: c.market_cap_rank }));
+}
+export function precioActivo(a) {
+  if (a.tipo === 'cripto') return precios.cg[a.cgId] ?? (a.precioManual || null);
+  if (a.tipo === 'bolsa') return precios.yf[a.ticker]?.eur ?? (a.precioManual || null);
+  return null;
+}
+export function valorActivo(a) {
+  if (a.tipo === 'efectivo' || a.tipo === 'manual') return r2(a.valor || 0);
+  const p = precioActivo(a);
+  return p == null ? null : r2((a.cantidad || 0) * p);
+}
+export const claseActivo = a => a.fe ? 'fe' : a.clase || (a.tipo === 'cripto' ? 'cripto' : a.tipo === 'bolsa' ? 'tradfi' : 'efectivo');
+
+// ---------------- cálculos ----------------
+export function crearPatrimonio(S, C) {
+  const aj = S.aj;
+  const activos = aj.activos || [];
+  const pasivos = aj.pasivos || PASIVOS_DEF;
+
+  // saldo del banco al final de una fecha: el movimiento más reciente cuyo saldo no "precede" a otro del mismo día
+  function saldoBanco(hasta = hoyIso()) {
+    const bm = S.movs.filter(m => m.origen === 'banco' && m.saldo != null && m.fecha <= hasta);
+    if (!bm.length) return null;
+    const ult = bm.reduce((a, m) => m.fecha > a ? m.fecha : a, '');
+    const dia = bm.filter(m => m.fecha === ult);
+    const previos = new Set(dia.map(m => r2(m.saldo - m.importe)));
+    const ultimo = dia.find(m => !previos.has(r2(m.saldo))) || dia[0];
+    return { saldo: ultimo.saldo, fecha: ult };
+  }
+
+  function porPlataforma() {
+    const banco = saldoBanco();
+    return PLATAFORMAS.map(p => {
+      const acts = activos.filter(a => a.plat === p.id).map(a => ({ ...a, valor: valorActivo(a), precio: precioActivo(a) }));
+      let valor = r2(acts.reduce((s, a) => s + (a.valor || 0), 0));
+      if (p.banco && banco) valor = r2(valor + banco.saldo);
+      const sinPrecio = acts.filter(a => a.valor == null).length;
+      // aportado neto desde el banco (todos los meses importados)
+      const aportado = p.cats.length ? r2(-S.movs.filter(m => p.cats.includes(m.categoria)).reduce((s, m) => s + m.importe, 0)) : null;
+      return { ...p, activos: acts, valor, sinPrecio, aportado, banco: p.banco ? banco : null };
+    });
+  }
+
+  function porClase() {
+    const t = Object.fromEntries(CLASES.map(c => [c.id, 0]));
+    const b = saldoBanco(); if (b) t.efectivo += b.saldo;
+    for (const a of activos) { const v = valorActivo(a); if (v != null) t[claseActivo(a)] = r2(t[claseActivo(a)] + v); }
+    return t;
+  }
+
+  // ---- pasivos: amortización francesa con los pagos reales encontrados en el banco ----
+  function estadoPasivo(p) {
+    const tokens = String(p.buscar || '').split(',').map(x => norm(x)).filter(Boolean);
+    const pagos = {};
+    if (tokens.length) for (const m of S.movs) if (m.importe < 0 && m.fecha > p.aFecha && tokens.some(t => norm(m.concepto).includes(t))) pagos[ym(m.fecha)] = r2((pagos[ym(m.fecha)] || 0) - m.importe);
+    const i = p.tae ? Math.pow(1 + p.tae / 100, 1 / 12) - 1 : 0;
+    let pend = Number(p.pendiente) || 0, intereses = 0;
+    const hoyK = ym(hoyIso());
+    for (let k = sigMes(ym(p.aFecha)); k <= hoyK && pend > 0.005; k = sigMes(k)) {
+      const pagado = pagos[k] ?? (k < hoyK && p.cuota ? p.cuota : 0);
+      if (!pagado) continue;
+      const int = pend * i; intereses += int; pend = Math.max(0, pend - (pagado - int));
+    }
+    // proyección hasta el final: último mes de pago (fin) e intereses que quedan
+    let fin = null, futuro = 0, meses = 0, sim = pend;
+    if (p.cuota > 0 && sim > 0.005) {
+      let k2 = pagos[hoyK] ? sigMes(hoyK) : hoyK;
+      while (sim > 0.005 && meses < 600) {
+        const int = sim * i; if (p.cuota <= int) { meses = Infinity; break; }
+        futuro += int; sim -= (p.cuota - int); meses++; fin = k2; k2 = sigMes(k2);
+      }
+    }
+    return { ...p, pendienteHoy: r2(pend), interesesPagados: r2(intereses), interesesFuturos: r2(futuro), mesesRestantes: meses, fin: meses === Infinity ? null : fin,
+      costeAnual: r2(pend * (p.tae || 0) / 100), sinTae: p.tae == null || p.tae === '' };
+  }
+  const estadoPasivos = () => pasivos.filter(p => !p.cerrado).map(estadoPasivo).filter(p => p.pendienteHoy > 0.005 || !p.fin);
+
+  function resumen() {
+    const cl = porClase(), ps = estadoPasivos();
+    const totalPasivos = r2(ps.reduce((s, p) => s + p.pendienteHoy, 0));
+    const activosTot = r2(Object.values(cl).reduce((s, v) => s + v, 0));
+    return { clases: cl, pasivos: ps, totalPasivos, activos: activosTot, neto: r2(activosTot - totalPasivos) };
+  }
+
+  // gasto medio de los últimos 3 meses completos
+  function gastoMedio() {
+    let k = antMes(ym(hoyIso())), n = 0, s = 0;
+    for (let j = 0; j < 3; j++, k = antMes(k)) { const x = C.mes(k); if (x.movs.length) { s += x.gastos; n++; } }
+    return n ? r2(s / n) : 0;
+  }
+
+  function asignacion() {
+    const cl = porClase(), obj = { ...ASIG_DEF, ...(aj.asignacion || {}) };
+    const inv = r2(cl.tradfi + cl.cripto + cl.materias + cl.inmob);
+    const filas = ['tradfi', 'cripto', 'materias', 'inmob'].map(id => {
+      const pct = inv > 0 ? cl[id] / inv * 100 : 0, o = Number(obj[id]) || 0;
+      return { id, nombre: CLASE[id].nombre, valor: cl[id], pct, obj: o, ajuste: r2(o / 100 * inv - cl[id]) };
+    });
+    const gm = gastoMedio(), fe = { ...FE_DEF, ...(aj.fe || {}) };
+    return { inv, filas, sumaObj: filas.reduce((s, f) => s + f.obj, 0), efectivo: cl.efectivo, fe: cl.fe, feMeta: Number(fe.meta) || 0,
+      gastoMedio: gm, mesesCubiertos: gm > 0 ? (cl.efectivo + cl.fe) / gm : null };
+  }
+
+  // ---- TIR (rentabilidad anual por dinero) de todo lo que está fuera del banco ----
+  function tir() {
+    const fotos = aj.fotos || FOTOS_EXCEL;
+    const ks = Object.keys(fotos).sort();
+    if (!ks.length) return null;
+    const k0 = ks[0], f0 = fotos[k0];
+    const ini = r2((f0.cripto || 0) + (f0.tradfi || 0) + (f0.fe || 0) + (f0.materias || 0) + (f0.inmob || 0));
+    const fechaIni = finMes(k0);
+    const flujos = [{ t: fechaIni, v: -ini }];
+    for (const m of S.movs) if (grupoDe(m.categoria) === 'inv' && m.fecha > fechaIni) flujos.push({ t: m.fecha, v: m.importe });
+    const cl = porClase();
+    const valorHoy = r2(cl.cripto + cl.tradfi + cl.fe + cl.materias + cl.inmob);
+    flujos.push({ t: hoyIso(), v: valorHoy });
+    const aportado = r2(-flujos.slice(0, -1).reduce((s, f) => s + f.v, 0));
+    return { desde: k0, inicial: ini, aportado, valorHoy, ganancia: r2(valorHoy - aportado), tir: xirr(flujos), faltanPrecios: activos.some(a => valorActivo(a) == null) };
+  }
+
+  return { saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
+}
+
+const finMes = k => { const [y, m] = k.split('-').map(Number); return `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+
+export function xirr(flujos) {
+  if (flujos.length < 2 || !flujos.some(f => f.v > 0) || !flujos.some(f => f.v < 0)) return null;
+  const t0 = parse(flujos[0].t).getTime();
+  const anios = f => (parse(f.t).getTime() - t0) / (365.25 * 864e5);
+  if (anios(flujos[flujos.length - 1]) < 1 / 12) return null;
+  const vpn = r => flujos.reduce((s, f) => s + f.v / Math.pow(1 + r, anios(f)), 0);
+  let lo = -0.99, hi = 10, flo = vpn(lo), fhi = vpn(hi);
+  if (flo * fhi > 0) return null;
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, fm = vpn(mid); if (Math.abs(fm) < 1e-7) return mid; if (flo * fm < 0) { hi = mid; } else { lo = mid; flo = fm; } }
+  return (lo + hi) / 2;
+}
+
+// ---- foto automática del mes en curso (se va actualizando y queda fija al cambiar de mes) ----
+export function fotoActual(P) {
+  const r = P.resumen(), c = r.clases;
+  return { efectivo: c.efectivo, fe: c.fe, cripto: c.cripto, tradfi: c.tradfi, materias: c.materias, inmob: c.inmob, pasivos: r.totalPasivos, origen: 'auto', ts: Date.now() };
+}
+
+// ---- flujo de caja: real hasta el mes en curso y proyección después ----
+export function flujoAnual(S, C, anio) {
+  const aj = S.aj, par = { ...FLUJO_DEF, ...(aj.flujo || {}) };
+  const hoyK = ym(hoyIso());
+  // media de los 3 últimos meses completos con datos
+  let k = antMes(hoyK), n = 0, si = 0, sg = 0;
+  for (let j = 0; j < 3; j++, k = antMes(k)) { const x = C.mes(k); if (x.movs.length) { si += x.ingresos; sg += x.gastos; n++; } }
+  const medI = n ? si / n : 0, medG = n ? sg / n : 0;
+  const filas = []; let accT = 0, accL = 0;
+  for (let m = 1; m <= 12; m++) {
+    const key = `${anio}-${String(m).padStart(2, '0')}`;
+    let ing, gas, inv, real = key <= hoyK;
+    if (real) { const x = C.mes(key); ing = x.ingresos; gas = x.gastos; inv = x.inversion; }
+    else { ing = medI; gas = medG; inv = Number(par.aporteInv) || 0; }
+    const flujo = r2(ing - gas), liq = r2(flujo - inv);
+    accT = r2(accT + flujo); accL = r2(accL + liq);
+    const objT = r2((Number(par.objTotal) || 0) * m), objL = r2((Number(par.objLiquido) || 0) * m);
+    filas.push({ k: key, real, enCurso: key === hoyK, ingresos: r2(ing), gastos: r2(gas), flujo, inversion: r2(inv), liquidez: liq, accTotal: accT, objTotal: objT, desvTotal: r2(accT - objT), accLiq: accL, objLiq: objL, desvLiq: r2(accL - objL) });
+  }
+  return { filas, par, medI: r2(medI), medG: r2(medG) };
+}

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Reglas de seguridad de Firestore para la app de Finanzas (v0.2: hogar común).
+// Reglas de seguridad de Firestore para la app de Finanzas (v0.4: hogar común + precios).
 // Pégalas en Firebase > Firestore Database > Reglas > Publicar.
 //  - Cada usuario solo lee y escribe su documento usuarios/{uid} (dice a qué hogar pertenece).
 //  - Un hogar y sus movimientos solo los ven y cambian sus miembros (máximo 2).
@@ -11,6 +11,15 @@ service cloud.firestore {
 
     match /usuarios/{uid} {
       allow read, write: if logueado() && request.auth.uid == uid;
+    }
+
+    // Lista pública de tickers de bolsa (solo símbolos, sin cantidades) para la GitHub Action de precios
+    match /publico/{hid} {
+      allow read: if true;
+      allow write: if logueado()
+                   && request.auth.uid in get(/databases/$(database)/documents/hogares/$(hid)).data.miembros
+                   && request.resource.data.keys().hasOnly(['tickers', 'ts'])
+                   && request.resource.data.tickers is list && request.resource.data.tickers.size() <= 50;
     }
 
     match /hogares/{hid} {

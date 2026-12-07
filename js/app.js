@@ -2,6 +2,7 @@ import { crearStore } from './store.js';
 import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport } from './importador.js';
+import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, getPrecios, actualizarPrecios, buscarCripto, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -244,11 +245,11 @@ function pintarMes() {
     const cats = CATEGORIAS.filter(c => c.g === g.id).map(c => ({ c, real: x.cats[c.id] || 0, pres: x.pres(c.id) }))
       .filter(o => todas || Math.abs(o.real) > 0.004 || (o.pres > 0 && g.id !== 'neu'))
       .sort((a, b) => b.real - a.real);
-    if (!cats.length) return '';
+    if (!cats.length && g.id !== 'inv') return '';
     const real = x.grupos[g.id], pres = x.presGrupo[g.id];
     const ing = g.id === 'ing';
     return `<section class="grupo"><div class="gh"><span>${esc(g.nombre)}</span><span>${fmt(real)}${pres > 0 && g.id !== 'neu' ? ` <small>de ${fmt0(pres)}</small>` : ''}</span></div>
-      ${cats.map(o => `<div class="crow" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
+      ${!cats.length ? '<p class="small" style="margin:4px 0">Nada este mes.</p>' : ''}${cats.map(o => `<div class="crow" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
   }).join('');
 }
 $('#mGrupos').onclick = e => { const r = e.target.closest('[data-c]'); if (!r) return; lista = { ...lista, mes: curMes, cat: r.dataset.c, rev: false, q: '', n: 150 }; verTab('movs'); };
@@ -475,18 +476,273 @@ $('#borrarTodo').onclick = async () => {
   try { await S.delMany(S.movs.map(m => m.id)); toast('Movimientos borrados'); } catch (e) { fallo(e); }
 };
 
+// ================= PATRIMONIO (bloque 2) =================
+let P = null;
+const fotosDe = () => S.aj.fotos || FOTOS_EXCEL;
+const pasivosDe = () => S.aj.pasivos || PASIVOS_DEF;
+const pct = (v, d = 1) => v == null ? '—' : (v * 100).toFixed(d).replace('.', ',') + ' %';
+const fmtCant = n => (Number(n) || 0).toLocaleString('es-ES', { maximumFractionDigits: 8 });
+function hoja(html) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet">${html}</div>`;
+  const cerrar = () => bg.remove();
+  bg.onclick = e => { if (e.target === bg || e.target.closest('[data-x]')) cerrar(); };
+  document.body.appendChild(bg);
+  return { el: bg.querySelector('.sheet'), cerrar };
+}
+
+let preciosPedidos = 0;
+async function refrescarPrecios(forzar = false) {
+  const antes = getPrecios().ts;
+  await actualizarPrecios(S.aj.activos || [], forzar);
+  if (getPrecios().ts !== antes) pintar();
+}
+
+function pintarPatrimonio() {
+  const r = P.resumen();
+  $('#pNeto').textContent = fmt(r.neto);
+  $('#pNeto').style.color = r.neto < 0 ? 'var(--red)' : '';
+  $('#pAct').textContent = fmt0(r.activos); $('#pPasT').textContent = fmt0(r.totalPasivos);
+  const fotos = fotosDe(), ant = fotos[antMes(ym(hoyIso()))];
+  if (ant) { const d = r2(r.neto - netoFoto(ant)); $('#pVar').textContent = (d >= 0 ? '+' : '') + fmt0(d); $('#pVar').parentElement.className = 'stat ' + (d >= 0 ? 'pos' : 'neg'); }
+  else { $('#pVar').textContent = '—'; $('#pVar').parentElement.className = 'stat'; }
+  const pr = getPrecios(), b = P.saldoBanco();
+  $('#pPrecios').textContent = [b ? `Banco: saldo del ${etiquetaDia(b.fecha)} (último extracto).` : 'Importa un extracto para tener el saldo del banco.',
+    pr.ts ? `Cripto: ${new Date(pr.ts).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}.` : '',
+    pr.yfTs ? `Bolsa: ${new Date(pr.yfTs).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}.` : ''].filter(Boolean).join(' ');
+
+  $('#pPlats').innerHTML = P.porPlataforma().map(p => {
+    const sub = p.banco ? (p.banco ? 'Efectivo (saldo del extracto)' : '') : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
+    return `<div class="plat" data-plat="${p.id}"><span class="e">${p.emoji}</span><span><b>${esc(p.nombre)}</b><br><small>${esc(sub)}${p.aportado ? ` · enviado desde el banco ${fmt0(p.aportado)}` : ''}</small></span><span class="v">${fmt(p.valor)}</span></div>`;
+  }).join('');
+
+  // TIR frente a la deuda
+  const t = P.tir(), ps = r.pasivos;
+  const conTae = ps.filter(p => !p.sinTae && p.pendienteHoy > 0);
+  const deuda = r2(conTae.reduce((s, p) => s + p.pendienteHoy, 0));
+  const taeMedia = deuda > 0 ? conTae.reduce((s, p) => s + p.pendienteHoy * p.tae, 0) / deuda / 100 : null;
+  let html = '';
+  if (t) {
+    html += `<div class="kpi">Fuera del banco tienes <b>${fmt(t.valorHoy)}</b>. Desde ${esc(etiquetaMesK(t.desde).toLowerCase())} (con lo que ya había, ${fmt0(t.inicial)}) has metido <b>${fmt0(t.aportado)}</b> en total: ${t.ganancia >= 0 ? 'ganas' : 'pierdes'} <b class="${t.ganancia >= 0 ? 'pos' : 'neg'}">${fmt0(Math.abs(t.ganancia))}</b>.<br>Rentabilidad anual por dinero (TIR): <b>${t.tir == null ? '—' : pct(t.tir)}</b>${t.faltanPrecios ? ' · <i>faltan precios de algún activo</i>' : ''}</div>`;
+  }
+  if (taeMedia != null && t?.tir != null) {
+    const dif = t.tir - taeMedia, bien = dif > 0.02;
+    html += `<div class="kpi ${bien ? 'bien' : 'mal'}">Tu deuda (${fmt0(deuda)}) cuesta de media <b>${pct(taeMedia)}</b> TAE, unos <b>${fmt0(deuda * taeMedia)} al año</b> en intereses. La cartera rinde <b>${pct(t.tir)}</b>: ${bien ? `le sacas ${pct(dif)} anual, de momento compensa estar endeudado para invertir.` : dif > 0 ? `apenas ${pct(dif)} por encima: no compensa el riesgo; amortizar deuda es una rentabilidad segura del ${pct(taeMedia)}.` : `rinde menos de lo que cuesta la deuda: cada euro que amortizas "rinde" un ${pct(taeMedia)} seguro.`}</div>`;
+  } else if (ps.some(p => p.sinTae)) html += `<p class="small">Pon la TAE de tus deudas (en «Deudas», abajo) para compararla con lo que rinde la cartera.</p>`;
+  if (t && t.tir != null && monthsBetween(t.desde, ym(hoyIso())) < 12) html += `<p class="small">Con menos de un año de datos y mucho cripto, la TIR anualizada exagera en las dos direcciones: tómala como orientación.</p>`;
+  $('#pTir').innerHTML = html || '<p class="small">Faltan datos.</p>';
+
+  // asignación
+  const a = P.asignacion();
+  $('#pAsig').innerHTML = `<p class="small" style="margin-top:0">Reparto de lo invertido (${fmt0(a.inv)}); el efectivo va aparte, medido en meses de gastos cubiertos.</p>` +
+    a.filas.map(f => `<div class="asig"><div class="n">${esc(f.nombre)}<small>${pct(f.pct / 100, 0)} · ${fmt0(f.valor)}${Math.abs(f.ajuste) >= 50 ? ` · ${f.ajuste > 0 ? 'faltan' : 'sobran'} ${fmt0(Math.abs(f.ajuste))}` : ''}</small><div class="dbar"><i style="width:${Math.min(100, f.pct)}%"></i><u style="left:${Math.min(100, f.obj)}%"></u></div></div><input data-asig="${f.id}" inputmode="numeric" value="${f.obj}" aria-label="Objetivo %"></div>`).join('') +
+    (a.sumaObj !== 100 ? `<p class="small ko-txt">Los objetivos suman ${a.sumaObj} %, deberían sumar 100 %.</p>` : '') +
+    `<div class="kpi">Efectivo <b>${fmt0(a.efectivo)}</b> + fondo de emergencia <b>${fmt0(a.fe)}</b> = ${a.mesesCubiertos == null ? '—' : `<b>${a.mesesCubiertos.toFixed(1).replace('.', ',')} meses</b> de gastos (media ${fmt0(a.gastoMedio)}/mes)`}.<br>Fondo de emergencia: ${fmt0(a.fe)} de ${fmt0(a.feMeta)} (${a.feMeta ? Math.round(a.fe / a.feMeta * 100) : 0} %).</div>
+    <div class="two"><div><label for="feMeta">Meta fondo emergencia</label><input id="feMeta" inputmode="decimal" value="${String(a.feMeta).replace('.', ',')}"></div><div style="display:flex;align-items:flex-end"><button class="btn" id="asigOk" style="margin:0">Guardar objetivos</button></div></div>`;
+  $('#asigOk').onclick = () => {
+    const o = {}; $$('[data-asig]').forEach(i => o[i.dataset.asig] = Number(i.value) || 0);
+    S.guardarAj({ asignacion: o, fe: { meta: leerImporte($('#feMeta').value) || 0 } }).then(() => toast('Objetivos guardados')).catch(fallo);
+  };
+
+  // pasivos
+  $('#pPas').innerHTML = pasivosDe().map(p => {
+    const e = P.estadoPasivo(p);
+    const fin = e.fin ? 'termina ' + etiquetaMesK(e.fin).toLowerCase() : p.cuota ? 'no termina nunca: la cuota no cubre los intereses' : 'pon la cuota para saber cuándo termina';
+    return `<div class="pas" data-pas="${esc(p.id)}"><div class="r"><b>${esc(p.nombre)}${p.cerrado ? ' <span class="tag">cerrada</span>' : ''}</b><b>${fmt(e.pendienteHoy)}</b></div>
+      <small>${p.cuota ? fmt(p.cuota) + '/mes' : 'sin cuota'} · ${e.sinTae ? 'TAE sin poner' : 'TAE ' + String(p.tae).replace('.', ',') + ' %'} · ${esc(fin)}${!e.sinTae && e.interesesFuturos ? ` · faltan ${fmt0(e.interesesFuturos)} de intereses` : ''}</small></div>`;
+  }).join('') || '<p class="small">Sin deudas.</p>';
+
+  // fotos
+  const ks = Object.keys(fotos).sort();
+  const curK = ym(hoyIso());
+  $('#pFotos').innerHTML = ks.slice().reverse().map(k => { const f = fotos[k], n = netoFoto(f);
+    return `<li data-foto="${k}" style="cursor:pointer"><span>${esc(etiquetaMesK(k))} <span class="tag">${k === curK ? 'en curso' : f.origen === 'auto' ? 'auto' : f.origen === 'manual' ? 'a mano' : 'Excel'}</span><br><small style="color:var(--mut)">efectivo ${fmt0((f.efectivo || 0) + (f.fe || 0))} · invertido ${fmt0((f.cripto || 0) + (f.tradfi || 0) + (f.materias || 0) + (f.inmob || 0))} · deudas ${fmt0(f.pasivos || 0)}</small></span><b class="${n >= 0 ? 'pos' : 'neg'}">${fmt(n)}</b></li>`; }).join('');
+  $('#pFotosG').innerHTML = ks.length > 1 ? lineaSVG(ks.map(k => ({ y: netoFoto(fotos[k]), l: etiquetaMesK(k) }))) : '';
+}
+const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + m2 - m1; };
+function lineaSVG(pts, color = '#0f766e') {
+  const W = 320, Hh = 130, pad = 8;
+  const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), mg = Math.max((hi - lo) * 0.15, 20), mn = lo - mg, mx = hi + mg;
+  const X = i => pad + i * (W - 2 * pad) / Math.max(1, pts.length - 1), Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
+  const line = pts.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img"><polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="${color}18"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="#fff" stroke="${color}" stroke-width="2"/><text x="${pad}" y="${Hh - 4}">${esc(pts[0].l)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt0(ys[ys.length - 1])}</text></svg>`;
+}
+$('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast('Precios actualizados')); };
+
+// ---- activos de una plataforma ----
+$('#pPlats').onclick = e => { const r = e.target.closest('[data-plat]'); if (r) abrirPlataforma(r.dataset.plat); };
+function abrirPlataforma(pid) {
+  const p = P.porPlataforma().find(x => x.id === pid);
+  const h = hoja(`<div class="tit"><span>${p.emoji} ${esc(p.nombre)}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    ${p.banco ? `<p class="small" style="margin-top:0">El efectivo del banco sale del saldo del último extracto${p.banco ? ` (${fmt(p.banco.saldo)} el ${esc(etiquetaDia(p.banco.fecha))})` : ''}. Aquí puedes añadir otras cosas que tengas en Laboral Kutxa.</p>` : ''}
+    <div id="actList">${p.activos.map(a => `<div class="act" data-act="${esc(a.id)}"><span><b>${esc(a.nombre || a.ticker || a.simbolo)}</b><br><small>${a.tipo === 'cripto' || a.tipo === 'bolsa' ? `${fmtCant(a.cantidad)} × ${a.precio == null ? 'sin precio' : fmt(a.precio)}` : 'saldo en €'} · ${esc(CLASE[claseActivo(a)].nombre)}</small></span><span class="v">${a.valor == null ? '—' : fmt(a.valor)}</span></div>`).join('') || '<p class="small">Todavía no has apuntado nada aquí.</p>'}</div>
+    <button class="btn" id="actAdd">Añadir activo</button>`);
+  h.el.querySelector('#actAdd').onclick = () => { h.cerrar(); editarActivo(pid, null); };
+  h.el.querySelector('#actList').onclick = e => { const r = e.target.closest('[data-act]'); if (!r) return; h.cerrar(); editarActivo(pid, (S.aj.activos || []).find(a => a.id === r.dataset.act)); };
+}
+function editarActivo(pid, act) {
+  const a = act || { id: Date.now().toString(36), plat: pid, tipo: pid === 'kraken' || pid === 'hyperliquid' ? 'cripto' : pid === 'xtb' ? 'bolsa' : 'efectivo' };
+  const h = hoja(`<div class="tit"><span>${act ? 'Editar' : 'Nuevo'} activo · ${esc(PLAT[pid].nombre)}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    <div class="seg mini" id="aTipo"><button data-v="cripto">Cripto</button><button data-v="bolsa">Acción/ETF</button><button data-v="efectivo">Efectivo</button><button data-v="manual">Otro (€)</button></div>
+    <div id="aCampos"></div>
+    <button class="btn" id="aOk">Guardar</button>${act ? '<button class="btn danger" id="aDel">Quitar</button>' : ''}`);
+  const el = h.el;
+  const pintarCampos = () => {
+    el.querySelectorAll('#aTipo button').forEach(b => b.classList.toggle('on', b.dataset.v === a.tipo));
+    const c = el.querySelector('#aCampos');
+    if (a.tipo === 'cripto') c.innerHTML = `<label>Moneda</label><div class="row"><input id="aBus" placeholder="Busca: btc, eth, sol…" value="${esc(a.nombre || '')}" autocomplete="off"><button class="btn inline sec" id="aBusOk">Buscar</button></div>
+      <div class="res" id="aRes"></div><p class="small" id="aSel">${a.cgId ? `Elegida: <b>${esc(a.nombre)}</b> (${esc(String(a.simbolo || '').toUpperCase())})` : 'Busca y elige la moneda para que la app sepa su precio.'}</p>
+      <label for="aCant">Cantidad</label><input id="aCant" inputmode="decimal" value="${a.cantidad != null ? String(a.cantidad).replace('.', ',') : ''}" placeholder="0,05">
+      <label class="chk"><input type="checkbox" id="aFe" ${a.fe ? 'checked' : ''}><span>Es parte del fondo de emergencia</span></label>`;
+    else if (a.tipo === 'bolsa') c.innerHTML = `<label for="aTick">Ticker (como en Yahoo Finance)</label><input id="aTick" value="${esc(a.ticker || '')}" placeholder="AAPL, VWCE.DE, SAN.MC, IWDA.AS…" autocomplete="off" style="text-transform:uppercase">
+      <p class="small">Búscalo en finance.yahoo.com si dudas: el de bolsas europeas lleva sufijo (.DE Xetra, .MC Madrid, .AS Ámsterdam, .MI Milán, .L Londres). El precio se actualiza cada 3 horas los días laborables.</p>
+      <label for="aCant">Cantidad (participaciones)</label><input id="aCant" inputmode="decimal" value="${a.cantidad != null ? String(a.cantidad).replace('.', ',') : ''}">
+      <label for="aPm">Precio en € mientras llega el automático (opcional)</label><input id="aPm" inputmode="decimal" value="${a.precioManual ? String(a.precioManual).replace('.', ',') : ''}">`;
+    else c.innerHTML = `<label for="aNom">Nombre</label><input id="aNom" value="${esc(a.nombre || (a.tipo === 'efectivo' ? 'Efectivo' : ''))}" placeholder="${a.tipo === 'efectivo' ? 'Efectivo remunerado' : 'Perps Hyperliquid (colateral + PnL)'}">
+      <label for="aVal">Saldo / valor en €</label><input id="aVal" inputmode="decimal" value="${a.valor != null ? String(a.valor).replace('.', ',') : ''}">
+      ${a.tipo === 'manual' ? `<label for="aCl">Clase</label><select id="aCl">${['cripto', 'tradfi', 'materias', 'inmob', 'efectivo'].map(x => `<option value="${x}" ${a.clase === x ? 'selected' : ''}>${esc(CLASE[x].nombre)}</option>`).join('')}</select>` : ''}
+      <label class="chk"><input type="checkbox" id="aFe" ${a.fe ? 'checked' : ''}><span>Es (parte de) el fondo de emergencia</span></label>`;
+    const bus = async () => {
+      const q = el.querySelector('#aBus').value.trim(); if (!q) return;
+      el.querySelector('#aRes').innerHTML = '<p class="small">Buscando…</p>';
+      try {
+        const l = await buscarCripto(q);
+        el.querySelector('#aRes').innerHTML = l.map(x => `<button data-cg="${esc(x.id)}" data-n="${esc(x.nombre)}" data-s="${esc(x.simbolo)}">${esc(x.nombre)} · ${esc(String(x.simbolo).toUpperCase())}${x.rank ? ` · #${x.rank}` : ''}</button>`).join('') || '<p class="small">Nada.</p>';
+      } catch (err) { el.querySelector('#aRes').innerHTML = `<p class="small ko-txt">${esc(err.message)}</p>`; }
+    };
+    if (a.tipo === 'cripto') {
+      el.querySelector('#aBusOk').onclick = bus;
+      el.querySelector('#aBus').onkeydown = e => { if (e.key === 'Enter') bus(); };
+      el.querySelector('#aRes').onclick = e => { const b = e.target.closest('[data-cg]'); if (!b) return; a.cgId = b.dataset.cg; a.nombre = b.dataset.n; a.simbolo = b.dataset.s; el.querySelector('#aRes').innerHTML = ''; el.querySelector('#aSel').innerHTML = `Elegida: <b>${esc(a.nombre)}</b> (${esc(a.simbolo.toUpperCase())})`; };
+    }
+  };
+  el.querySelector('#aTipo').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { a.tipo = b.dataset.v; pintarCampos(); } };
+  pintarCampos();
+  el.querySelector('#aOk').onclick = async () => {
+    const v = id => el.querySelector(id)?.value;
+    const n = { id: a.id, plat: pid, tipo: a.tipo };
+    if (a.tipo === 'cripto') { if (!a.cgId) { toast('Busca y elige la moneda'); return; } Object.assign(n, { cgId: a.cgId, nombre: a.nombre, simbolo: a.simbolo, cantidad: leerImporte(v('#aCant')) || 0 }); }
+    else if (a.tipo === 'bolsa') { const t = (v('#aTick') || '').trim().toUpperCase(); if (!t) { toast('Pon el ticker'); return; } Object.assign(n, { ticker: t, nombre: t, cantidad: leerImporte(v('#aCant')) || 0 }); const pm = leerImporte(v('#aPm')); if (pm > 0) n.precioManual = pm; }
+    else { Object.assign(n, { nombre: (v('#aNom') || '').trim() || 'Saldo', valor: leerImporte(v('#aVal')) || 0 }); if (a.tipo === 'manual') n.clase = v('#aCl'); }
+    if (el.querySelector('#aFe')?.checked) n.fe = true;
+    const l = (S.aj.activos || []).filter(x => x.id !== n.id).concat(n);
+    try { await guardarActivos(l); h.cerrar(); toast('Guardado'); refrescarPrecios(true); } catch (err) { fallo(err); }
+  };
+  el.querySelector('#aDel')?.addEventListener('click', async () => {
+    if (!await confirmar('¿Quitar este activo?', 'Quitar', '', true)) return;
+    try { await guardarActivos((S.aj.activos || []).filter(x => x.id !== a.id)); h.cerrar(); toast('Quitado'); } catch (err) { fallo(err); }
+  });
+}
+async function guardarActivos(l) {
+  await S.guardarAj({ activos: l });
+  const tickers = [...new Set(l.filter(a => a.tipo === 'bolsa' && a.ticker).map(a => a.ticker))];
+  S.publicarTickers(tickers).catch(e => console.warn('tickers', e));
+}
+
+// ---- deudas ----
+$('#pPas').onclick = e => { const r = e.target.closest('[data-pas]'); if (r) editarPasivo(pasivosDe().find(p => p.id === r.dataset.pas)); };
+$('#pasAdd').onclick = () => editarPasivo(null);
+function editarPasivo(p0) {
+  const p = p0 || { id: Date.now().toString(36), nombre: '', cuota: null, pendiente: null, aFecha: hoyIso(), tae: null, buscar: '' };
+  const n = x => x == null ? '' : String(x).replace('.', ',');
+  const h = hoja(`<div class="tit"><span>${p0 ? 'Editar deuda' : 'Nueva deuda'}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    <label for="dNom">Nombre</label><input id="dNom" value="${esc(p.nombre)}">
+    <div class="two"><div><label for="dPen">Pendiente (€)</label><input id="dPen" inputmode="decimal" value="${n(p.pendiente)}"></div><div><label for="dFec">a fecha de</label><input id="dFec" type="date" value="${esc(p.aFecha)}"></div></div>
+    <div class="two"><div><label for="dCuo">Cuota mensual (€)</label><input id="dCuo" inputmode="decimal" value="${n(p.cuota)}"></div><div><label for="dTae">TAE (%)</label><input id="dTae" inputmode="decimal" value="${n(p.tae)}" placeholder="p. ej. 7,9"></div></div>
+    <label for="dBus">Texto de su recibo en el banco (para detectar los pagos)</label><input id="dBus" value="${esc(p.buscar || '')}" placeholder="número de préstamo; varios separados por comas">
+    <p class="small">Con el pendiente a una fecha, la app descuenta cada mes los pagos que encuentra en el banco (o la cuota, si aún no has importado ese mes), separa intereses de capital con la TAE y calcula cuándo terminas.</p>
+    <label class="chk"><input type="checkbox" id="dCer" ${p.cerrado ? 'checked' : ''}><span>Ya está pagada / cancelada</span></label>
+    <button class="btn" id="dOk">Guardar</button>${p0 ? '<button class="btn danger" id="dDel">Borrar</button>' : ''}`);
+  const v = id => h.el.querySelector(id).value;
+  h.el.querySelector('#dOk').onclick = async () => {
+    const np = { id: p.id, nombre: v('#dNom').trim() || 'Deuda', pendiente: leerImporte(v('#dPen')) || 0, aFecha: v('#dFec') || hoyIso(),
+      cuota: leerImporte(v('#dCuo')) || null, tae: v('#dTae').trim() ? leerImporte(v('#dTae')) : null, buscar: v('#dBus').trim(), cerrado: h.el.querySelector('#dCer').checked };
+    const l = pasivosDe().filter(x => x.id !== np.id).concat(np);
+    try { await S.guardarAj({ pasivos: l }); h.cerrar(); toast('Guardado'); } catch (e) { fallo(e); }
+  };
+  h.el.querySelector('#dDel')?.addEventListener('click', async () => {
+    if (!await confirmar('¿Borrar esta deuda?', 'Borrar', 'Si solo la has terminado de pagar, mejor márcala como pagada.', true)) return;
+    try { await S.guardarAj({ pasivos: pasivosDe().filter(x => x.id !== p.id) }); h.cerrar(); toast('Borrada'); } catch (e) { fallo(e); }
+  });
+}
+
+// ---- fotos mensuales ----
+$('#pFotos').onclick = e => { const r = e.target.closest('[data-foto]'); if (r) editarFoto(r.dataset.foto); };
+$('#fotoAdd').onclick = () => { const ks = Object.keys(fotosDe()).sort(); let k = ks.length ? ks[0] : ym(hoyIso()); for (let x = ks[0]; x && x < ym(hoyIso()); x = sigMes(x)) if (!fotosDe()[x]) { k = x; break; } editarFoto(k, true); };
+function editarFoto(k, nueva = false) {
+  const f = fotosDe()[k] || { efectivo: 0, fe: 0, cripto: 0, tradfi: 0, materias: 0, inmob: 0, pasivos: 0 };
+  const campos = [['efectivo', 'Efectivo en cuenta'], ['fe', 'Fondo de emergencia'], ['cripto', 'Cripto'], ['tradfi', 'Acciones / ETFs'], ['materias', 'Materias primas'], ['inmob', 'Inmobiliario'], ['pasivos', 'Deudas pendientes']];
+  const h = hoja(`<div class="tit"><span>Balance de ${nueva ? '…' : esc(etiquetaMesK(k).toLowerCase())}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    ${nueva ? `<label for="fk">Mes</label><input id="fk" type="month" value="${k}">` : ''}
+    ${campos.map(([id, n]) => `<label for="f_${id}">${n}</label><input id="f_${id}" inputmode="decimal" value="${String(f[id] || 0).replace('.', ',')}">`).join('')}
+    <button class="btn" id="fOk">Guardar</button>${!nueva ? '<button class="btn danger" id="fDel">Borrar este mes</button>' : ''}`);
+  h.el.querySelector('#fOk').onclick = async () => {
+    const kk = nueva ? h.el.querySelector('#fk').value : k; if (!kk) return;
+    const nf = { origen: 'manual', ts: Date.now() }; campos.forEach(([id]) => nf[id] = leerImporte(h.el.querySelector('#f_' + id).value) || 0);
+    try { await S.guardarAj({ fotos: { ...fotosDe(), [kk]: nf } }); h.cerrar(); toast('Guardado'); } catch (e) { fallo(e); }
+  };
+  h.el.querySelector('#fDel')?.addEventListener('click', async () => {
+    const fs = { ...fotosDe() }; delete fs[k];
+    try { await S.guardarAj({ fotos: fs }); h.cerrar(); toast('Borrado'); } catch (e) { fallo(e); }
+  });
+}
+// foto automática del mes en curso (solo en la nube y con precios cargados)
+let fotoGuardando = false;
+async function fotoAuto() {
+  if (fotoGuardando || S.modo !== 'nube' || !S.hogar?.miembros?.length || !getPrecios().ts) return;
+  const k = ym(hoyIso()), act = fotosDe()[k];
+  if (act && act.origen === 'manual') return;
+  const nf = fotoActual(P);
+  if (act && Math.abs(netoFoto(act) - netoFoto(nf)) < 1 && Date.now() - (act.ts || 0) < 6 * 3600e3) return;
+  fotoGuardando = true;
+  try { await S.guardarAj({ fotos: { ...fotosDe(), [k]: nf } }); } catch (e) { console.warn(e); } finally { fotoGuardando = false; }
+}
+
+// ================= FLUJO DE CAJA =================
+let flujoAnio = new Date().getFullYear();
+function pintarFlujo() {
+  const F = flujoAnual(S, C, flujoAnio);
+  $('#fLbl').innerHTML = `${flujoAnio}<small>real hasta ${esc(etiquetaMesK(ym(hoyIso())).toLowerCase())}, luego proyección</small>`;
+  const ult = F.filas[11];
+  $('#fNota').innerHTML = `Al cierre de ${flujoAnio}: saldo total <b>${fmt0(ult.accTotal)}</b> (objetivo ${fmt0(ult.objTotal)}, <span class="${ult.desvTotal >= 0 ? 'pos' : 'neg'}">${ult.desvTotal >= 0 ? '+' : ''}${fmt0(ult.desvTotal)}</span>) · líquido <b>${fmt0(ult.accLiq)}</b> (objetivo ${fmt0(ult.objLiq)}, <span class="${ult.desvLiq >= 0 ? 'pos' : 'neg'}">${ult.desvLiq >= 0 ? '+' : ''}${fmt0(ult.desvLiq)}</span>). Proyección con ${fmt0(F.medI)} de ingresos y ${fmt0(F.medG)} de gastos al mes.`;
+  $('#fTabla').innerHTML = `<tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Flujo</th><th>Invertido</th><th>Líquido</th><th>Acum. total</th><th>Objetivo</th><th>Acum. líquido</th><th>Objetivo</th></tr>` +
+    F.filas.map(f => `<tr class="${f.real ? '' : 'proy'} ${f.enCurso ? 'cur' : ''}"><td>${MES[Number(f.k.slice(5)) - 1]}${f.real ? '' : ' *'}</td><td>${fmt0(f.ingresos)}</td><td>${fmt0(f.gastos)}</td><td class="${f.flujo >= 0 ? 'pos' : 'neg'}">${fmt0(f.flujo)}</td><td>${fmt0(f.inversion)}</td><td class="${f.liquidez >= 0 ? 'pos' : 'neg'}">${fmt0(f.liquidez)}</td><td>${fmt0(f.accTotal)}</td><td class="${f.desvTotal >= 0 ? 'pos' : 'neg'}">${fmt0(f.objTotal)}</td><td>${fmt0(f.accLiq)}</td><td class="${f.desvLiq >= 0 ? 'pos' : 'neg'}">${fmt0(f.objLiq)}</td></tr>`).join('');
+  // gráfico: acumulados frente a objetivos
+  const W = 320, Hh = 150, pad = 8, series = [['accTotal', '#0f766e', ''], ['objTotal', '#94a3b8', '4 3'], ['accLiq', '#3b82f6', ''], ['objLiq', '#94a3b8', '2 3']];
+  const all = F.filas.flatMap(f => series.map(s => f[s[0]])), mn = Math.min(0, ...all), mx = Math.max(1, ...all);
+  const X = i => pad + i * (W - 2 * pad) / 11, Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
+  const hoyIdx = F.filas.findIndex(f => f.enCurso);
+  $('#fGraf').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Flujo acumulado">
+    ${mn < 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#cbd5e1"/>` : ''}
+    ${hoyIdx >= 0 ? `<line x1="${X(hoyIdx)}" x2="${X(hoyIdx)}" y1="6" y2="${Hh - 20}" stroke="#cbd5e1" stroke-dasharray="2 2"/>` : ''}
+    ${series.map(([k, c, d]) => `<polyline points="${F.filas.map((f, i) => `${X(i)},${Y(f[k])}`).join(' ')}" fill="none" stroke="${c}" stroke-width="${d ? 1.5 : 2.5}" ${d ? `stroke-dasharray="${d}"` : ''}/>`).join('')}
+    <text x="${pad}" y="${Hh - 4}">ene</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">dic</text></svg>`;
+  if (document.activeElement?.id?.startsWith('fp') !== true) {
+    $('#fpInv').value = String(F.par.aporteInv).replace('.', ','); $('#fpLiq').value = String(F.par.objLiquido).replace('.', ','); $('#fpTot').value = String(F.par.objTotal).replace('.', ',');
+  }
+}
+$('#fPrev').onclick = () => { flujoAnio--; pintar(); };
+$('#fNext').onclick = () => { flujoAnio++; pintar(); };
+$('#fpOk').onclick = () => S.guardarAj({ flujo: { aporteInv: leerImporte($('#fpInv').value) || 0, objLiquido: leerImporte($('#fpLiq').value) || 0, objTotal: leerImporte($('#fpTot').value) || 0 } }).then(() => toast('Guardado')).catch(fallo);
+
+
 // ---------------- pintar ----------------
 function pintar() {
   if (!S.listo) return;
   C = crearCalc(S);
+  P = crearPatrimonio(S, C);
   if (!formAlta) montarAlta();
   pintarCabecera();
   if (tab === 'inicio') pintarInicio();
   else if (tab === 'mes') pintarMes();
   else if (tab === 'movs') pintarMovs();
-  else if (tab === 'historial') pintarHistorial();
+  else if (tab === 'historial') { const fl = histModo === 'flujo'; $('#flujoBox').hidden = !fl; $$('#histCard > :not(#histSeg)').forEach(x => x.hidden = fl); if (fl) { $('#lineaCard').hidden = true; pintarFlujo(); } else pintarHistorial(); }
+  else if (tab === 'patri') pintarPatrimonio();
   else pintarAjustes();
   generarRecurrentes();
+  if (Date.now() - preciosPedidos > 5 * 60e3) { preciosPedidos = Date.now(); refrescarPrecios(); }
+  fotoAuto();
   $('#aviso').hidden = !S.error; $('#aviso').textContent = S.error;
 }
 S.on(pintar);
