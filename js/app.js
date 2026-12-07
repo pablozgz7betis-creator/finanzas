@@ -273,7 +273,7 @@ function pintarAnillos(x) {
     .map(d => ({ ...d, v: d.cats.reduce((s, o) => s + o.v, 0) })).filter(d => d.v > 0);
   const total = datos.reduce((s, d) => s + d.v, 0);
   $$('#anSeg button').forEach(b => b.classList.toggle('on', b.dataset.an === anilloModo));
-  if (!total) { $('#anillo').innerHTML = '<p class="empty">Sin gastos este mes.</p>'; $('#anLeyenda').innerHTML = ''; return; }
+  if (!total) { $('#anillo').innerHTML = '<p class="empty">Sin gastos este mes.</p>'; $('#anLeyenda').innerHTML = ''; $('#anTot').innerHTML = ''; $('#anPct').textContent = ''; return; }
   const C0 = 110, gap = 0.012; let a = 0, inner = '', outer = '';
   for (const d of datos) {
     const a1 = a + d.v / total * 2 * Math.PI;
@@ -287,10 +287,9 @@ function pintarAnillos(x) {
     a = a1;
   }
   const pctIng = x.ingresos > 0 ? Math.round(total / x.ingresos * 100) : null;
-  $('#anillo').innerHTML = `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Reparto del gasto">${inner}${outer}
-    <text x="110" y="104" text-anchor="middle" style="font-size:11px">${anilloModo === 'todo' ? 'sale en total' : 'gastos'}</text>
-    <text x="110" y="124" text-anchor="middle" style="font-size:19px;font-weight:700;fill:var(--ink)">${esc(fmt0(total))}</text>
-    ${pctIng != null ? `<text x="110" y="141" text-anchor="middle" style="font-size:10.5px">${pctIng} % de lo que entra</text>` : ''}</svg>`;
+  $('#anTot').innerHTML = `<span>${anilloModo === 'todo' ? 'Gastos + inversión' : 'Gastos'}</span><b>${esc(fmt0(total))}</b>`;
+  $('#anPct').textContent = pctIng != null ? `${pctIng} % de lo que ingresas` : '';
+  $('#anillo').innerHTML = `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Reparto del gasto">${inner}${outer}</svg>`;
   const top = datos.flatMap(d => d.cats.map((o, i) => ({ ...o, g: d.g, op: Math.max(0.35, 0.95 - i * 0.12) }))).sort((p, q) => q.v - p.v).slice(0, 8);
   $('#anLeyenda').innerHTML = datos.map(d => `<li class="lg-g"><span><i style="background:${COLOR_G[d.g]}"></i>${esc(GRUPO[d.g].nombre)}</span><b>${fmt0(d.v)} <small>${Math.round(d.v / total * 100)} %</small></b></li>`).join('')
     + `<li class="lg-sep">Las que más pesan</li>` + top.map(o => `<li data-c="${o.c.id}" style="cursor:pointer"><span><i style="background:${COLOR_G[o.g]};opacity:${o.op}"></i>${o.c.emoji} ${esc(o.c.nombre)}</span><b>${fmt0(o.v)} <small>${Math.round(o.v / total * 100)} %</small></b></li>`).join('');
@@ -347,7 +346,7 @@ function pintarHistorial() {
   $('#bars').scrollLeft = 1e6;
   $('#plist').innerHTML = [...ps].reverse().map(p => {
     const v = val(p);
-    const sub = histModo === 'semana' ? `Día a día ${fmt(p.gastado)}` : `Entra ${fmt0(p.ingresos)} · gastos ${fmt0(p.gastos)} · invertido ${fmt0(p.inversion)}`;
+    const sub = histModo === 'semana' ? `Día a día ${fmt(p.gastado)}` : `Ingresos ${fmt0(p.ingresos)} · Gastos ${fmt0(p.gastos)} · Invertido ${fmt0(p.inversion)}`;
     return `<li><span>${esc(p.long)}${p.enCurso ? ' <span class="tag">en curso</span>' : ''}<br><small style="color:var(--mut)">${esc(sub)}</small></span><b class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${fmt(v)}</b></li>`;
   }).join('');
   // acumulado (solo meses)

@@ -37,7 +37,7 @@ header::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:
   mask-image:linear-gradient(180deg,#000 0%,transparent 95%);-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 95%)}
 header::after{content:"";position:absolute;right:-60px;top:-80px;width:240px;height:240px;border-radius:50%;background:var(--acc-glow);filter:blur(70px);opacity:.55;pointer-events:none}
 header>*{position:relative;z-index:1}
-.hd-top{display:flex;align-items:center;justify-content:space-between;font-size:.78rem;color:var(--mut);font-family:var(--mono);text-transform:lowercase}
+.hd-top{display:flex;align-items:center;justify-content:space-between;font-size:.78rem;color:var(--mut);font-family:var(--mono)}
 .hd-top .sync{display:flex;align-items:center;gap:6px}
 .hd-top .dot{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
 .hd-top .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -117,7 +117,7 @@ input:disabled{opacity:.6}
 .movs .t small{color:var(--mut);font-size:.74rem}
 .movs .imp{text-align:right;font-weight:700;white-space:nowrap;font-size:.92rem}
 .movs .imp.i{color:var(--green)} .movs .imp.s{color:var(--mut)}
-.tag{display:inline-block;font-size:.62rem;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--acc-l);color:var(--acc);margin-left:4px;vertical-align:1px;font-family:var(--mono);text-transform:lowercase}
+.tag{display:inline-block;font-size:.62rem;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--acc-l);color:var(--acc);margin-left:4px;vertical-align:1px;font-family:var(--mono)}
 .empty{text-align:center;color:var(--mut);font-size:.86rem;padding:14px 0 4px;cursor:default!important}
 
 /* ---- gráficos ---- */
@@ -257,3 +257,9 @@ nav.tabs button.on svg{filter:drop-shadow(0 0 6px var(--acc-glow))}
 .leyenda li b small{color:var(--mut);font-weight:500;margin-left:4px}
 .leyenda .lg-g{font-weight:600}
 .leyenda .lg-sep{font-size:.68rem;color:var(--acc);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;border-top:0;padding-top:12px}
+
+.tag::first-letter,.nav .lbl small::first-letter{text-transform:uppercase}
+.an-tot{display:flex;flex-direction:column;align-items:center;margin-top:14px}
+.an-tot span{font-size:.8rem;color:var(--ink);font-weight:600;letter-spacing:.02em}
+.an-tot b{font-family:var(--mono);font-size:1.6rem;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.an-pct{text-align:center;color:var(--ink);font-weight:600;font-size:.9rem;margin:2px 0 4px}
