@@ -33,8 +33,8 @@ export const FOTOS_EXCEL = {
 };
 // Préstamo de inversión: son tres préstamos que se cobran juntos (133,85 + 67,37 + 66,48 = 267,70 €/mes)
 export const PASIVOS_DEF = [
-  { id: 'prest_inv', nombre: 'Préstamo inversión', cuota: 267.70, pendiente: 3525.20, aFecha: '2026-08-31', tae: null, buscar: '3334628454, 3334628993, 3334629484' },
-  { id: 'prest_1500', nombre: 'Préstamo 1.500 € (nov 2026)', cuota: null, pendiente: 1500, aFecha: '2026-11-11', tae: null, buscar: '3334632420' },
+  { id: 'prest_inv', nombre: 'Préstamo inversión', cuota: 267.70, pendiente: 3525.20, aFecha: '2026-08-31', tae: 6.7, buscar: '3334628454, 3334628993, 3334629484' },
+  { id: 'prest_1500', nombre: 'Préstamo 1.500 € (nov 2026)', cuota: 66.82, pendiente: 1500, aFecha: '2026-11-11', tae: 6.7, buscar: '3334632420' },
 ];
 export const netoFoto = f => r2((f.efectivo || 0) + (f.fe || 0) + (f.cripto || 0) + (f.tradfi || 0) + (f.materias || 0) + (f.inmob || 0) - (f.pasivos || 0));
 
