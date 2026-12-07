@@ -16,11 +16,11 @@
 
 <header>
   <div class="hd-top"><span id="hdHola">Finanzas</span><span class="sync"><i class="dot" id="syncDot"></i><span id="syncTxt">En este dispositivo</span></span></div>
-  <div class="total-lbl">Te quedan esta semana <small>(día a día)</small></div>
-  <div class="total" id="left">0,00 €</div>
-  <div class="prog" id="prog"><i id="progBar" style="width:0"></i></div>
+  <div class="total-lbl" id="ahLbl">Ahorro real del mes</div>
+  <div class="total" id="ahMes">0,00 €</div>
+  <div class="prog" id="prog" title="Parte de los ingresos del mes que ya se ha gastado"><i id="progBar" style="width:0"></i></div>
   <div class="acc">
-    <div><span id="ahLbl">Ahorro real del mes</span><br><b id="ahMes">0,00 €</b></div>
+    <div>Entra <b id="hIng">0 €</b><br>Gastos <b id="hGas">0 €</b></div>
     <div style="text-align:right">Ahorro del año<br><b id="ahAnio">0,00 €</b></div>
   </div>
 </header>
@@ -147,6 +147,14 @@
     </section>
 
     <section class="card">
+      <h2>Recurrentes fuera del banco</h2>
+      <p class="small" style="margin-top:0">Ingresos o gastos que no pasan por la cuenta y se repiten cada mes. La app los apunta sola el día indicado, desde el mes de inicio. Si borras uno de un mes concreto, no vuelve a aparecer.</p>
+      <div id="recList"></div>
+      <button class="btn sec" id="recAdd">Añadir recurrente</button>
+      <button class="btn" id="recOk">Guardar</button>
+    </section>
+
+    <section class="card">
       <h2>Mes contable</h2>
       <p class="small" style="margin-top:0">Los movimientos cuyo concepto contenga este texto y lleguen a partir de ese día del mes cuentan para el mes siguiente.</p>
       <div id="msList"></div>
@@ -174,7 +182,7 @@
       <h2>Zona peligrosa</h2>
       <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
     </section>
-    <p class="small" style="text-align:center;margin-bottom:12px">Etapa 1 · v0.2</p>
+    <p class="small" style="text-align:center;margin-bottom:12px">Etapa 1 · v0.3</p>
   </div>
 </main>
 

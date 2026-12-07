@@ -142,7 +142,13 @@ function editar(m) {
   sh.querySelector('[data-x]').onclick = cerrarEdit;
   fm.f('borrar').onclick = async () => {
     if (!await confirmar('¿Borrar este movimiento?', 'Borrar', m.origen === 'banco' ? 'Si vuelves a importar este extracto, volverá a aparecer.' : '', true)) return;
-    try { await S.del(m.id); cerrarEdit(); toast('Borrado'); } catch (e) { fallo(e); }
+    try {
+      if (m.origen === 'recurrente') {
+        const l = (S.aj.recurrentes || []).map(r => m.id.startsWith(`rec-${r.id}-`) ? { ...r, saltar: [...(r.saltar || []), mesDe(m)] } : r);
+        await S.guardarAj({ recurrentes: l });
+      }
+      await S.del(m.id); cerrarEdit(); toast('Borrado');
+    } catch (e) { fallo(e); }
   };
   $('#editBg').hidden = false;
 }
@@ -155,6 +161,7 @@ function movLi(m) {
   const extra = [nombreCat(m.categoria)];
   if (m.mes && m.mes !== ym(m.fecha)) extra.push('cuenta en ' + etiquetaMesK(m.mes).toLowerCase());
   if (m.origen === 'manual' && S.pareja()) extra.push(S.nombreDe(m.creadoPor));
+  if (m.origen === 'recurrente') extra.push('recurrente');
   if (esGasto(g) && m.importe > 0) extra.push('reembolso');
   const cls = m.importe > 0 ? 'i' : g === 'neu' ? 's' : 'g';
   return `<li data-id="${esc(m.id)}" class="${m.revisar ? 'rev' : ''}"><div class="e">${emojiCat(m.categoria)}</div><div class="t"><b>${esc(m.concepto)}</b><small>${esc(extra.join(' · '))}</small></div><div class="imp ${cls}">${signo(m.importe)}</div></li>`;
@@ -166,22 +173,21 @@ function listaPorDias(movs) {
 }
 function enlazarMovs(ul) { ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (!li) return; const m = S.movs.find(x => x.id === li.dataset.id); if (m) editar(m); }; }
 ['#sMovs', '#lMovs'].forEach(s => enlazarMovs($(s)));
-const barra = (real, pres, ingreso = false) => {
+const barra = (real, pres, ingreso = false, fijo = false) => {
   if (!(pres > 0)) return `<div class="b"><i class="neu" style="width:${real > 0 ? 100 : 0}%;opacity:.35"></i></div>`;
-  const pct = real / pres, cls = ingreso ? 'neu' : pct > 1.0001 ? 'roj' : pct > 0.9 ? 'amb' : '';
+  const pct = real / pres, cls = ingreso ? 'neu' : pct > 1.0001 ? 'roj' : pct > 0.9 && !fijo ? 'amb' : '';
   return `<div class="b"><i class="${cls}" style="width:${Math.min(100, Math.max(0, pct * 100))}%"></i></div>`;
 };
 
 // ---------------- cabecera ----------------
 function pintarCabecera() {
-  const s = C.semana(lunes(new Date()));
-  $('#left').textContent = fmt(s.quedan);
-  $('#left').classList.toggle('neg', s.quedan < 0);
-  $('#progBar').style.width = (s.presupuesto > 0 ? Math.min(100, Math.max(0, s.gastado / s.presupuesto * 100)) : 0) + '%';
-  $('#prog').classList.toggle('over', s.quedan < 0);
   const k = ym(hoyIso()), mm = C.mes(k);
-  $('#ahLbl').textContent = `Ahorro real de ${MES[Number(k.slice(5)) - 1]}`;
+  $('#ahLbl').textContent = `Ahorro real de ${etiquetaMesK(k).split(' ')[0].toLowerCase()}`;
   $('#ahMes').textContent = fmt(mm.ahorro);
+  $('#ahMes').classList.toggle('neg', mm.ahorro < 0);
+  $('#hIng').textContent = fmt0(mm.ingresos); $('#hGas').textContent = fmt0(mm.gastos);
+  $('#progBar').style.width = (mm.ingresos > 0 ? Math.min(100, Math.max(0, mm.gastos / mm.ingresos * 100)) : (mm.gastos > 0 ? 100 : 0)) + '%';
+  $('#prog').classList.toggle('over', mm.ahorro < 0);
   const y = k.slice(0, 4);
   $('#ahAnio').textContent = fmt(C.historialMeses().filter(p => p.k.startsWith(y)).reduce((a, p) => a + p.ahorro, 0));
   const nube = S.modo === 'nube';
@@ -242,7 +248,7 @@ function pintarMes() {
     const real = x.grupos[g.id], pres = x.presGrupo[g.id];
     const ing = g.id === 'ing';
     return `<section class="grupo"><div class="gh"><span>${esc(g.nombre)}</span><span>${fmt(real)}${pres > 0 && g.id !== 'neu' ? ` <small>de ${fmt0(pres)}</small>` : ''}</span></div>
-      ${cats.map(o => `<div class="crow" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing)}</div>`).join('')}</section>`;
+      ${cats.map(o => `<div class="crow" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
   }).join('');
 }
 $('#mGrupos').onclick = e => { const r = e.target.closest('[data-c]'); if (!r) return; lista = { ...lista, mes: curMes, cat: r.dataset.c, rev: false, q: '', n: 150 }; verTab('movs'); };
@@ -333,10 +339,47 @@ function pintarAjustes() {
       `<div class="pres"><span>${c.emoji}</span><span>${esc(c.nombre)}</span><input data-p="${c.id}" inputmode="decimal" value="${String(S.aj.presupuestos?.[c.id] ?? 0).replace('.', ',')}"><button data-d="${c.id}" class="${S.aj.diario?.[c.id] ? 'on' : ''}" title="Cuenta en el día a día" aria-label="Día a día">☀️</button></div>`).join('')).join('');
   }
   if (!$('#msList').contains(document.activeElement)) pintarMs(S.aj.mesSiguiente || []);
+  if (!$('#recList').contains(document.activeElement)) pintarRec(S.aj.recurrentes || []);
   const reglas = Object.entries(S.aj.reglas || {});
   $('#reglasCard').hidden = !reglas.length;
   $('#reglasList').innerHTML = reglas.map(([k, c]) => `<li><span>«${esc(k)}»<br><small style="color:var(--mut)">→ ${emojiCat(c)} ${esc(nombreCat(c))}</small></span><button class="btn inline sec" data-borra="${esc(k)}">Quitar</button></li>`).join('');
 }
+function pintarRec(l) {
+  const cats = GRUPOS.map(g => `<optgroup label="${esc(g.nombre)}">${CATEGORIAS.filter(c => c.g === g.id).map(c => `<option value="${c.id}">${c.emoji} ${esc(c.nombre)}</option>`).join('')}</optgroup>`).join('');
+  $('#recList').innerHTML = l.map((r, i) => `<div class="rec" data-i="${i}" data-id="${esc(r.id)}" data-saltar="${esc((r.saltar || []).join(','))}">
+    <div class="r1"><input data-r="concepto" value="${esc(r.concepto)}" placeholder="Concepto"><input data-r="importe" inputmode="decimal" value="${String(r.importe ?? '').replace('.', ',')}" placeholder="−50 o 250"></div>
+    <div class="r2"><select data-r="categoria">${cats}</select><input data-r="dia" inputmode="numeric" value="${r.dia || 1}" title="Día del mes"><input data-r="desde" type="month" value="${esc(r.desde || ym(hoyIso()))}" title="Desde"><button data-rx="${i}" aria-label="Quitar">✕</button></div></div>`).join('') || '<p class="small">No hay ninguno.</p>';
+  $$('#recList .rec').forEach((row, i) => row.querySelector('[data-r="categoria"]').value = l[i].categoria || 'otros_ing');
+}
+const leerRec = () => $$('#recList .rec').map(row => {
+  const v = k => row.querySelector(`[data-r="${k}"]`).value;
+  return { id: row.dataset.id, concepto: v('concepto').trim(), importe: leerImporte(v('importe')), categoria: v('categoria'),
+    dia: Math.min(28, Math.max(1, Number(v('dia')) || 1)), desde: v('desde') || ym(hoyIso()), saltar: row.dataset.saltar ? row.dataset.saltar.split(',') : [] };
+});
+$('#recList').onclick = e => { const b = e.target.closest('[data-rx]'); if (!b) return; const l = leerRec(); l.splice(Number(b.dataset.rx), 1); pintarRec(l); };
+$('#recAdd').onclick = () => pintarRec([...leerRec(), { id: Date.now().toString(36), concepto: '', importe: '', categoria: 'otros_ing', dia: 1, desde: ym(hoyIso()) }]);
+$('#recOk').onclick = async () => {
+  const l = leerRec().filter(r => r.concepto && r.importe && !isNaN(r.importe));
+  try { await S.guardarAj({ recurrentes: l }); toast('Recurrentes guardados'); generarRecurrentes(true); } catch (e) { fallo(e); }
+};
+// Apunta los recurrentes que falten hasta hoy. id fijo por mes: aunque abráis la app los dos a la vez, no se duplica.
+let generando = false;
+async function generarRecurrentes(forzar = false) {
+  if (generando || !S.listo || (S.modo === 'nube' && !S.hogar?.miembros?.length)) return;
+  const l = S.aj.recurrentes || []; if (!l.length) return;
+  const hoy = hoyIso(), minK = `${new Date().getFullYear() - 1}-01`, ids = new Set(S.movs.map(m => m.id)), nuevos = [];
+  for (const r of l) {
+    for (let k = r.desde > minK ? r.desde : minK; k <= ym(hoy); k = sigMes(k)) {
+      const fecha = `${k}-${String(r.dia).padStart(2, '0')}`, id = `rec-${r.id}-${k}`;
+      if (fecha > hoy || ids.has(id) || (r.saltar || []).includes(k)) continue;
+      nuevos.push({ id, fecha, concepto: r.concepto, importe: r.importe, categoria: r.categoria, origen: 'recurrente', creadoPor: S.usuario.uid, ts: Date.now() });
+    }
+  }
+  if (!nuevos.length) return;
+  generando = true;
+  try { await S.addMany(nuevos); if (forzar) toast(`${nuevos.length} apuntes recurrentes añadidos`); } catch (e) { console.error(e); } finally { generando = false; }
+}
+
 function pintarMs(l) {
   $('#msList').innerHTML = l.map((r, i) => `<div class="ms"><input data-mt="${i}" value="${esc(r.texto)}" placeholder="Texto del concepto"><input data-md="${i}" inputmode="numeric" value="${r.desde}" placeholder="Día"><button data-mx="${i}" aria-label="Quitar">✕</button></div>`).join('');
 }
@@ -443,6 +486,7 @@ function pintar() {
   else if (tab === 'movs') pintarMovs();
   else if (tab === 'historial') pintarHistorial();
   else pintarAjustes();
+  generarRecurrentes();
   $('#aviso').hidden = !S.error; $('#aviso').textContent = S.error;
 }
 S.on(pintar);

@@ -185,3 +185,9 @@ nav.tabs button.on span{filter:none;opacity:1}
 .ok-txt{color:var(--green);font-weight:650}
 .ko-txt{color:var(--red);font-weight:650}
 nav.tabs button{font-size:.64rem}
+
+.rec{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.rec .r1{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:6px}
+.rec .r2{display:grid;grid-template-columns:minmax(0,1fr) 64px 120px 34px;gap:6px;margin-top:6px;align-items:center}
+.rec input,.rec select{padding:8px;font-size:.88rem}
+.rec button{border:0;background:#eef1f5;border-radius:10px;height:36px}
