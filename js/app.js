@@ -597,9 +597,11 @@ function pintarPatrimonio() {
   // pasivos
   $('#pPas').innerHTML = pasivosDe().map(p => {
     const e = P.estadoPasivo(p);
-    const fin = e.fin ? 'termina ' + etiquetaMesK(e.fin).toLowerCase() : p.cuota ? 'no termina nunca: la cuota no cubre los intereses' : 'pon la cuota para saber cuándo termina';
-    return `<div class="pas" data-pas="${esc(p.id)}"><div class="r"><b>${esc(p.nombre)}${p.cerrado ? ' <span class="tag">cerrada</span>' : ''}</b><b>${fmt(e.pendienteHoy)}</b></div>
-      <small>${p.cuota ? fmt(p.cuota) + '/mes' : 'sin cuota'} · ${e.sinTae ? 'TAE sin poner' : 'TAE ' + String(p.tae).replace('.', ',') + ' %'} · ${esc(fin)}${!e.sinTae && e.interesesFuturos ? ` · faltan ${fmt0(e.interesesFuturos)} de intereses` : ''}</small></div>`;
+    const fin = p.cerrado ? 'cerrada' : e.pagada ? `pagada en ${etiquetaMesK(e.pagadaEn).toLowerCase()} según tus datos` : e.fin ? 'termina ' + etiquetaMesK(e.fin).toLowerCase() : e.nunca ? 'no termina nunca: la cuota no cubre los intereses' : 'pon la cuota para saber cuándo termina';
+    const aviso = e.incoherente ? `<div class="small ko-txt" style="margin-top:4px">⚠️ Pero el banco la sigue cobrando en ${esc(etiquetaMesK(e.incoherente).toLowerCase())}: revisa el pendiente o la fecha (¿es de ${Number(p.aFecha.slice(0, 4)) + 1}?).</div>` : '';
+    const det = e.pagosDetectados ? ` · ${e.pagosDetectados} pago${e.pagosDetectados === 1 ? '' : 's'} en el banco` : '';
+    return `<div class="pas" data-pas="${esc(p.id)}"><div class="r"><b>${esc(p.nombre)}${p.cerrado ? ' <span class="tag">Cerrada</span>' : ''}</b><b>${fmt(e.pendienteHoy)}</b></div>
+      <small>${p.cuota ? fmt(p.cuota) + '/mes' : 'sin cuota'} · ${e.sinTae ? 'TAE sin poner' : 'TAE ' + String(p.tae).replace('.', ',') + ' %'} · ${esc(fin)}${!e.sinTae && e.interesesFuturos ? ` · faltan ${fmt0(e.interesesFuturos)} de intereses` : ''}${det}</small>${aviso}</div>`;
   }).join('') || '<p class="small">Sin deudas.</p>';
 
   // fotos
@@ -717,7 +719,7 @@ function editarPasivo(p0) {
     <label for="dNom">Nombre</label><input id="dNom" value="${esc(p.nombre)}">
     <div class="two"><div><label for="dPen">Pendiente (€)</label><input id="dPen" inputmode="decimal" value="${n(p.pendiente)}"></div><div><label for="dFec">a fecha de</label><input id="dFec" type="date" value="${esc(p.aFecha)}"></div></div>
     <div class="two"><div><label for="dCuo">Cuota mensual (€)</label><input id="dCuo" inputmode="decimal" value="${n(p.cuota)}"></div><div><label for="dTae">TAE (%)</label><input id="dTae" inputmode="decimal" value="${n(p.tae)}" placeholder="p. ej. 7,9"></div></div>
-    <label for="dBus">Texto de su recibo en el banco (para detectar los pagos)</label><input id="dBus" value="${esc(p.buscar || '')}" placeholder="número de préstamo; varios separados por comas">
+    <label for="dBus">Texto de su recibo en el banco (para detectar los pagos)</label><input id="dBus" value="${esc(p.buscar || '')}" placeholder="Nº de préstamo (si lo dejas vacío, busca PRESTAMO + importe de la cuota)">
     <p class="small">Con el pendiente a una fecha, la app descuenta cada mes los pagos que encuentra en el banco (o la cuota, si aún no has importado ese mes), separa intereses de capital con la TAE y calcula cuándo terminas.</p>
     <label class="chk"><input type="checkbox" id="dCer" ${p.cerrado ? 'checked' : ''}><span>Ya está pagada / cancelada</span></label>
     <button class="btn" id="dOk">Guardar</button>${p0 ? '<button class="btn danger" id="dDel">Borrar</button>' : ''}`);

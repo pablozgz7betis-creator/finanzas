@@ -112,27 +112,35 @@ export function crearPatrimonio(S, C) {
 
   // ---- pasivos: amortización francesa con los pagos reales encontrados en el banco ----
   function estadoPasivo(p) {
+    // pagos encontrados en el banco: por el texto del recibo o, si no se ha puesto, por "PRESTAMO" + importe igual a la cuota
     const tokens = String(p.buscar || '').split(',').map(x => norm(x)).filter(Boolean);
+    const esPago = m => tokens.length ? tokens.some(t => norm(m.concepto).includes(t))
+      : (p.cuota > 0 && /prestamo|cuota|recibo prest/.test(norm(m.concepto)) && Math.abs(-m.importe - p.cuota) < 0.06);
     const pagos = {};
-    if (tokens.length) for (const m of S.movs) if (m.importe < 0 && m.fecha > p.aFecha && tokens.some(t => norm(m.concepto).includes(t))) pagos[ym(m.fecha)] = r2((pagos[ym(m.fecha)] || 0) - m.importe);
+    for (const m of S.movs) if (m.importe < 0 && esPago(m)) pagos[ym(m.fecha)] = r2((pagos[ym(m.fecha)] || 0) - m.importe);
+    const ultimoPagoBanco = Object.keys(pagos).sort().pop() || null;
     const i = p.tae ? Math.pow(1 + p.tae / 100, 1 / 12) - 1 : 0;
-    let pend = Number(p.pendiente) || 0, intereses = 0;
+    let pend = Number(p.pendiente) || 0, intereses = 0, pagadaEn = null;
     const hoyK = ym(hoyIso());
     for (let k = sigMes(ym(p.aFecha)); k <= hoyK && pend > 0.005; k = sigMes(k)) {
-      const pagado = pagos[k] ?? (k < hoyK && p.cuota ? p.cuota : 0);
+      const pagado = (k > ym(p.aFecha) ? pagos[k] : undefined) ?? (k < hoyK && p.cuota ? p.cuota : 0);
       if (!pagado) continue;
       const int = pend * i; intereses += int; pend = Math.max(0, pend - (pagado - int));
+      if (pend <= 0.005) pagadaEn = k;
     }
     // proyección hasta el final: último mes de pago (fin) e intereses que quedan
-    let fin = null, futuro = 0, meses = 0, sim = pend;
+    let fin = pagadaEn, futuro = 0, meses = 0, sim = pend, nunca = false;
     if (p.cuota > 0 && sim > 0.005) {
       let k2 = pagos[hoyK] ? sigMes(hoyK) : hoyK;
       while (sim > 0.005 && meses < 600) {
-        const int = sim * i; if (p.cuota <= int) { meses = Infinity; break; }
+        const int = sim * i; if (p.cuota <= int) { nunca = true; break; }
         futuro += int; sim -= (p.cuota - int); meses++; fin = k2; k2 = sigMes(k2);
       }
     }
-    return { ...p, pendienteHoy: r2(pend), interesesPagados: r2(intereses), interesesFuturos: r2(futuro), mesesRestantes: meses, fin: meses === Infinity ? null : fin,
+    // incoherencia: según los datos ya estaría pagada, pero el banco la sigue cobrando después
+    const incoherente = pagadaEn && ultimoPagoBanco && ultimoPagoBanco > pagadaEn ? ultimoPagoBanco : null;
+    return { ...p, pendienteHoy: r2(pend), interesesPagados: r2(intereses), interesesFuturos: r2(futuro), mesesRestantes: meses,
+      fin: nunca ? null : fin, nunca, pagada: pend <= 0.005, pagadaEn, ultimoPagoBanco, incoherente, pagosDetectados: Object.keys(pagos).length,
       costeAnual: r2(pend * (p.tae || 0) / 100), sinTae: p.tae == null || p.tae === '' };
   }
   const estadoPasivos = () => pasivos.filter(p => !p.cerrado).map(estadoPasivo).filter(p => p.pendienteHoy > 0.005 || !p.fin);
