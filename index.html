@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#060c0a">
+<script>try{if(localStorage.getItem('finanzas-tema')==='claro'){document.documentElement.dataset.tema='claro';document.querySelector('meta[name=theme-color]').content='#eef4f1'}}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Finanzas</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -20,7 +23,7 @@
   <div class="total" id="ahMes">0,00 €</div>
   <div class="prog" id="prog" title="Parte de los ingresos del mes que ya se ha gastado"><i id="progBar" style="width:0"></i></div>
   <div class="acc">
-    <div>Entra <b id="hIng">0 €</b><br>Gastos <b id="hGas">0 €</b></div>
+    <div>Ingresos <b id="hIng">0 €</b><br>Gastos <b id="hGas">0 €</b></div>
     <div style="text-align:right">Ahorro del año<br><b id="ahAnio">0,00 €</b></div>
   </div>
 </header>
@@ -65,7 +68,7 @@
       <p class="small" id="mResumen"></p>
     </section>
     <div id="mGrupos"></div>
-    <label class="chk" style="margin:0 4px 14px"><input type="checkbox" id="mTodas">Ver también las categorías sin movimientos ni presupuesto</label>
+    <p class="small" style="margin:0 4px 14px;text-align:center">Toca el título de un grupo para plegarlo o desplegarlo.</p>
   </div>
 
   <!-- ============ MOVIMIENTOS ============ -->
@@ -121,7 +124,7 @@
       <section class="card">
         <div class="nav"><button id="fPrev" aria-label="Año anterior">‹</button><div class="lbl" id="fLbl"></div><button id="fNext" aria-label="Año siguiente">›</button></div>
         <div id="fGraf"></div>
-        <div class="legend"><span><i style="background:#0f766e"></i>Saldo total acumulado</span><span><i style="background:#3b82f6"></i>Saldo líquido acumulado</span><span><i style="background:#94a3b8"></i>Objetivos</span></div>
+        <div class="legend"><span><i style="background:var(--acc)"></i>Saldo total acumulado</span><span><i style="background:var(--blue)"></i>Saldo líquido acumulado</span><span><i style="background:var(--mut)"></i>Objetivos</span></div>
         <p class="small" id="fNota"></p>
         <div class="scroll"><table class="tabla" id="fTabla"></table></div>
       </section>
@@ -141,6 +144,14 @@
 
   <!-- ============ AJUSTES ============ -->
   <div class="page" data-page="ajustes" hidden>
+    <section class="card">
+      <h2>Apariencia</h2>
+      <div class="temas" id="temas">
+        <button data-tema="oscuro"><div class="mu"><i style="background:#060c0a;border:1px solid #27403a"></i><i style="background:#0e1915"></i><i style="background:#13c46a"></i></div><b>Terminal</b><br><small style="color:var(--mut)">oscuro · verde Betis</small></button>
+        <button data-tema="claro"><div class="mu"><i style="background:#eef4f1;border:1px solid #c8d9d0"></i><i style="background:#fff;border:1px solid #c8d9d0"></i><i style="background:#00954c"></i></div><b>Claro</b><br><small style="color:var(--mut)">blanco · verde Betis</small></button>
+      </div>
+    </section>
+
     <section class="card">
       <h2>Importar extracto del banco</h2>
       <p class="small" style="margin-top:0">PDF de «Movimientos de cuenta» de Laboral Kutxa. Se lee en tu móvil u ordenador; no se sube el archivo. Si importas dos veces el mismo periodo, no se duplica nada.</p>
@@ -219,17 +230,17 @@
       <h2>Zona peligrosa</h2>
       <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
     </section>
-    <p class="small" style="text-align:center;margin-bottom:12px">v0.4 · bloque 2</p>
+    <p class="small" style="text-align:center;margin-bottom:12px">v0.5 · bloque 2</p>
   </div>
 </main>
 
 <nav class="tabs"><div>
-  <button class="on" data-tab="inicio"><span>🏠</span>Inicio</button>
-  <button data-tab="mes"><span>📊</span>Mes</button>
-  <button data-tab="movs"><span>🧾</span>Movimientos</button>
-  <button data-tab="patri"><span>💼</span>Patrimonio</button>
-  <button data-tab="historial"><span>📈</span>Evolución</button>
-  <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
+  <button class="on" data-tab="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+  <button data-tab="mes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>Mes</button>
+  <button data-tab="movs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/></svg>Movimientos</button>
+  <button data-tab="patri"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18M11 12.5v2h2v-2"/></svg>Patrimonio</button>
+  <button data-tab="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-8"/><path d="M15 6h5v5"/></svg>Evolución</button>
+  <button data-tab="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Ajustes</button>
 </div></nav>
 
 <div class="sheet-bg" id="editBg" hidden><div class="sheet" id="editSheet"></div></div>

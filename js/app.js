@@ -55,7 +55,7 @@ function montarForm(root, { mov = null, alGuardar }) {
   const edit = !!mov, p = edit ? 'e_' : 'n_';
   root.innerHTML = `
   ${edit ? `<div class="tit"><span>${mov.origen === 'banco' ? 'Movimiento del banco' : 'Editar movimiento'}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>` : ''}
-  <div class="seg" data-f="tipo"><button class="gasto on" data-v="-1">− Gasto</button><button class="ingreso" data-v="1">+ Entra dinero</button></div>
+  <div class="seg" data-f="tipo"><button class="gasto on" data-v="-1">− Gasto</button><button class="ingreso" data-v="1">+ Ingreso</button></div>
   <input class="amount" data-f="importe" inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Importe">
   <label for="${p}concepto">Concepto</label>
   <input id="${p}concepto" data-f="concepto" list="conceptos" placeholder="DIA, gasolina, cena…" autocomplete="off">
@@ -223,6 +223,14 @@ function pintarInicio() {
   let dl = $('#conceptos'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'conceptos'; document.body.appendChild(dl); }
   dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
 }
+function ponerTema(t) {
+  if (t === 'claro') document.documentElement.dataset.tema = 'claro'; else delete document.documentElement.dataset.tema;
+  document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#eef4f1' : '#060c0a';
+  try { localStorage.setItem('finanzas-tema', t); } catch (e) { }
+  $$('#temas [data-tema]').forEach(b => b.classList.toggle('on', b.dataset.tema === t));
+}
+$('#temas').onclick = e => { const b = e.target.closest('[data-tema]'); if (b) ponerTema(b.dataset.tema); };
+ponerTema((() => { try { return localStorage.getItem('finanzas-tema') || 'oscuro'; } catch (e) { return 'oscuro'; } })());
 $('#prev').onclick = () => { curSem = iso(addDias(parse(curSem), -7)); pintar(); };
 $('#next').onclick = () => { curSem = iso(addDias(parse(curSem), 7)); pintar(); };
 
@@ -240,22 +248,23 @@ function pintarMes() {
   partes.push(`liquidez tras invertir ${fmt(x.liquidez)}`);
   if (x.revisar) partes.push(`${x.revisar} por revisar`);
   $('#mResumen').textContent = partes.join(' · ');
-  const todas = $('#mTodas').checked;
+  const plegados = leerPlegados();
   $('#mGrupos').innerHTML = GRUPOS.map(g => {
     const cats = CATEGORIAS.filter(c => c.g === g.id).map(c => ({ c, real: x.cats[c.id] || 0, pres: x.pres(c.id) }))
-      .filter(o => todas || Math.abs(o.real) > 0.004 || (o.pres > 0 && g.id !== 'neu'))
-      .sort((a, b) => b.real - a.real);
-    if (!cats.length && g.id !== 'inv') return '';
+      .sort((a, b) => (Math.abs(b.real) > 0.004) - (Math.abs(a.real) > 0.004) || b.real - a.real || b.pres - a.pres);
     const real = x.grupos[g.id], pres = x.presGrupo[g.id];
     const ing = g.id === 'ing';
-    return `<section class="grupo"><div class="gh"><span>${esc(g.nombre)}</span><span>${fmt(real)}${pres > 0 && g.id !== 'neu' ? ` <small>de ${fmt0(pres)}</small>` : ''}</span></div>
-      ${!cats.length ? '<p class="small" style="margin:4px 0">Nada este mes.</p>' : ''}${cats.map(o => `<div class="crow" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
+    return `<section class="grupo ${plegados.includes(g.id) ? 'plegado' : ''}" data-g="${g.id}"><div class="gh"><span>${esc(g.nombre)}</span><span><span class="num">${fmt(real)}</span>${pres > 0 && g.id !== 'neu' ? ` <small>de ${fmt0(pres)}</small>` : ''}</span></div>
+      ${cats.map(o => `<div class="crow ${Math.abs(o.real) > 0.004 ? '' : 'cero'}" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
   }).join('');
 }
-$('#mGrupos').onclick = e => { const r = e.target.closest('[data-c]'); if (!r) return; lista = { ...lista, mes: curMes, cat: r.dataset.c, rev: false, q: '', n: 150 }; verTab('movs'); };
+const leerPlegados = () => { try { return JSON.parse(localStorage.getItem('finanzas-plegados')) || ['neu']; } catch (e) { return ['neu']; } };
+$('#mGrupos').onclick = e => {
+  const gh = e.target.closest('.gh');
+  if (gh) { const id = gh.parentElement.dataset.g, l = leerPlegados(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id); try { localStorage.setItem('finanzas-plegados', JSON.stringify(l)); } catch (err) { } gh.parentElement.classList.toggle('plegado'); return; }
+  const r = e.target.closest('[data-c]'); if (!r) return; lista = { ...lista, mes: curMes, cat: r.dataset.c, rev: false, q: '', n: 150 }; verTab('movs'); };
 $('#mPrev').onclick = () => { curMes = antMes(curMes); pintar(); };
 $('#mNext').onclick = () => { curMes = sigMes(curMes); pintar(); };
-$('#mTodas').onchange = () => pintar();
 
 // ---------------- movimientos ----------------
 function pintarMovs() {
@@ -308,10 +317,10 @@ function pintarHistorial() {
     const X = i => pad + i * (W - 2 * pad) / (pts.length - 1), Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 30);
     const line = pts.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
     $('#linea').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Ahorro acumulado">
-      ${mn < 0 && mx > 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#cbd5e1" stroke-dasharray="3 3"/>` : ''}
-      <polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="#0f766e18"/>
-      <polyline points="${line}" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linejoin="round"/>
-      <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+      ${mn < 0 && mx > 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)" stroke-dasharray="3 3"/>` : ''}
+      <polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="var(--acc)" fill-opacity=".12"/>
+      <polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="var(--card)" stroke="var(--acc)" stroke-width="2"/>
       <text x="${pad}" y="${Hh - 4}">${esc(ps[0].long)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt(ys[ys.length - 1])}</text>
       <text x="${pad}" y="${Y(hi) - 6}">máx. ${fmt0(hi)}</text></svg>`;
   }
@@ -560,13 +569,13 @@ function pintarPatrimonio() {
   $('#pFotosG').innerHTML = ks.length > 1 ? lineaSVG(ks.map(k => ({ y: netoFoto(fotos[k]), l: etiquetaMesK(k) }))) : '';
 }
 const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + m2 - m1; };
-function lineaSVG(pts, color = '#0f766e') {
+function lineaSVG(pts, color = 'var(--acc)') {
   const W = 320, Hh = 130, pad = 8;
   const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), mg = Math.max((hi - lo) * 0.15, 20), mn = lo - mg, mx = hi + mg;
   const X = i => pad + i * (W - 2 * pad) / Math.max(1, pts.length - 1), Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
   const line = pts.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
-  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img"><polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="${color}18"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="#fff" stroke="${color}" stroke-width="2"/><text x="${pad}" y="${Hh - 4}">${esc(pts[0].l)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt0(ys[ys.length - 1])}</text></svg>`;
+  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img"><polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="${color}" fill-opacity=".12"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="var(--card)" stroke="${color}" stroke-width="2"/><text x="${pad}" y="${Hh - 4}">${esc(pts[0].l)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt0(ys[ys.length - 1])}</text></svg>`;
 }
 $('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast('Precios actualizados')); };
 
@@ -726,13 +735,13 @@ function pintarFlujo() {
   $('#fTabla').innerHTML = `<tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Flujo</th><th>Invertido</th><th>Líquido</th><th>Acum. total</th><th>Objetivo</th><th>Acum. líquido</th><th>Objetivo</th></tr>` +
     F.filas.map(f => `<tr class="${f.real ? '' : 'proy'} ${f.enCurso ? 'cur' : ''}"><td>${MES[Number(f.k.slice(5)) - 1]}${f.real ? '' : ' *'}</td><td>${fmt0(f.ingresos)}</td><td>${fmt0(f.gastos)}</td><td class="${f.flujo >= 0 ? 'pos' : 'neg'}">${fmt0(f.flujo)}</td><td>${fmt0(f.inversion)}</td><td class="${f.liquidez >= 0 ? 'pos' : 'neg'}">${fmt0(f.liquidez)}</td><td>${fmt0(f.accTotal)}</td><td class="${f.desvTotal >= 0 ? 'pos' : 'neg'}">${fmt0(f.objTotal)}</td><td>${fmt0(f.accLiq)}</td><td class="${f.desvLiq >= 0 ? 'pos' : 'neg'}">${fmt0(f.objLiq)}</td></tr>`).join('');
   // gráfico: acumulados frente a objetivos
-  const W = 320, Hh = 150, pad = 8, series = [['accTotal', '#0f766e', ''], ['objTotal', '#94a3b8', '4 3'], ['accLiq', '#3b82f6', ''], ['objLiq', '#94a3b8', '2 3']];
+  const W = 320, Hh = 150, pad = 8, series = [['accTotal', 'var(--acc)', ''], ['objTotal', 'var(--mut)', '4 3'], ['accLiq', 'var(--blue)', ''], ['objLiq', 'var(--mut)', '2 3']];
   const all = F.filas.flatMap(f => series.map(s => f[s[0]])), mn = Math.min(0, ...all), mx = Math.max(1, ...all);
   const X = i => pad + i * (W - 2 * pad) / 11, Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
   const hoyIdx = F.filas.findIndex(f => f.enCurso);
   $('#fGraf').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Flujo acumulado">
-    ${mn < 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#cbd5e1"/>` : ''}
-    ${hoyIdx >= 0 ? `<line x1="${X(hoyIdx)}" x2="${X(hoyIdx)}" y1="6" y2="${Hh - 20}" stroke="#cbd5e1" stroke-dasharray="2 2"/>` : ''}
+    ${mn < 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)"/>` : ''}
+    ${hoyIdx >= 0 ? `<line x1="${X(hoyIdx)}" x2="${X(hoyIdx)}" y1="6" y2="${Hh - 20}" stroke="var(--line2)" stroke-dasharray="2 2"/>` : ''}
     ${series.map(([k, c, d]) => `<polyline points="${F.filas.map((f, i) => `${X(i)},${Y(f[k])}`).join(' ')}" fill="none" stroke="${c}" stroke-width="${d ? 1.5 : 2.5}" ${d ? `stroke-dasharray="${d}"` : ''}/>`).join('')}
     <text x="${pad}" y="${Hh - 4}">ene</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">dic</text></svg>`;
   if (document.activeElement?.id?.startsWith('fp') !== true) {
