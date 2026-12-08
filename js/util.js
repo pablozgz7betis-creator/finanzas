@@ -28,8 +28,12 @@ export const etiquetaDia = s => { const d = parse(s); return `${cap(DIA[d.getDay
 export const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const FMT = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const FMT0 = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-export const fmt = n => FMT.format(r2(n));
-export const fmt0 = n => FMT0.format(Math.round(n));
+// Modo privado: oculta todas las cantidades en € (el botón del ojo de la cabecera)
+let oculto = false;
+export const setOculto = v => { oculto = !!v; };
+export const estaOculto = () => oculto;
+export const fmt = n => oculto ? '•••• €' : FMT.format(r2(n));
+export const fmt0 = n => oculto ? '•••• €' : FMT0.format(Math.round(n));
 // Acepta "12,5", "12.5", "1.234,56", "1,234.56", "-3"
 export function leerImporte(txt) {
   let s = String(txt ?? '').replace(/[€\s]/g, '');

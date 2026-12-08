@@ -3,7 +3,7 @@ import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport } from './importador.js';
 import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
-import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
+import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -223,6 +223,17 @@ function pintarInicio() {
   let dl = $('#conceptos'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'conceptos'; document.body.appendChild(dl); }
   dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
 }
+// ojo: ocultar / mostrar todas las cantidades en € (se recuerda en este dispositivo)
+function ponerOculto(v) {
+  setOculto(v);
+  document.documentElement.classList.toggle('oculto', v);
+  $('#ojo').setAttribute('aria-label', v ? 'Mostrar cantidades' : 'Ocultar cantidades');
+  $('#ojo').title = v ? 'Mostrar cantidades' : 'Ocultar cantidades';
+  try { localStorage.setItem('finanzas-oculto', v ? '1' : '0'); } catch (e) { }
+}
+$('#ojo').onclick = () => { ponerOculto(!estaOculto()); pintar(); };
+ponerOculto((() => { try { return localStorage.getItem('finanzas-oculto') === '1'; } catch (e) { return false; } })());
+
 function ponerTema(t) {
   if (t === 'claro') document.documentElement.dataset.tema = 'claro'; else delete document.documentElement.dataset.tema;
   document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#eef4f1' : '#060c0a';

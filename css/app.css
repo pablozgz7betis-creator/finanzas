@@ -263,3 +263,12 @@ nav.tabs button.on svg{filter:drop-shadow(0 0 6px var(--acc-glow))}
 .an-tot span{font-size:.8rem;color:var(--ink);font-weight:600;letter-spacing:.02em}
 .an-tot b{font-family:var(--mono);font-size:1.6rem;font-weight:700;color:var(--ink);letter-spacing:-.02em}
 .an-pct{text-align:center;color:var(--ink);font-weight:600;font-size:.9rem;margin:2px 0 4px}
+
+/* ---- botón ojo (ocultar cantidades) ---- */
+.hd-der{display:flex;align-items:center;gap:10px}
+.ojo{width:34px;height:34px;border-radius:10px;border:1px solid var(--line2);background:color-mix(in srgb,var(--card) 70%,transparent);color:var(--acc);display:grid;place-items:center;padding:0}
+.ojo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ojo .cerrado{display:none}
+:root.oculto .ojo .abierto{display:none}
+:root.oculto .ojo .cerrado{display:inline}
+:root.oculto .ojo{color:var(--amber);border-color:var(--amber-l)}
