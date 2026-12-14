@@ -68,26 +68,80 @@ export function parsearLK(lineas) {
   return { movs, saltos, cuenta };
 }
 
-// id estable para no duplicar al importar dos veces el mismo extracto
+// ---- identificación de movimientos (sin depender del saldo) ----
+// El saldo de una línea puede cambiar entre extractos (el banco reordena los del mismo día o asienta un cargo
+// pendiente), así que un movimiento se reconoce por fecha + importe + concepto, contando repeticiones
+// (dos recibos iguales el mismo día son dos movimientos).
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
-export const idBanco = m => `lk-${m.fecha}-${hash(m.fecha + '|' + m.concepto + '|' + m.importe + '|' + m.saldo)}`;
+export const normConcepto = c => norm(c).replace(/pending\.?|pendiente/g, '').replace(/[^a-z0-9ñ]+/g, '');
+export const claveMov = m => `${m.fecha}|${Number(m.importe).toFixed(2)}|${normConcepto(m.conceptoBanco || m.concepto)}`;
+const tokens = c => new Set(norm(c).replace(/pending|pendiente/g, ' ').split(/[^a-z0-9ñ]+/).filter(t => t.length >= 3 && !['www', 'com', 'help', 'zaragoza', 'amsterdam', 'madrid'].includes(t)));
+const esPendiente = c => /pending|pendiente/.test(norm(c));
+const diasEntre = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
+// un cargo "PENDING" y su versión definitiva: mismo signo, ±6 días, importe parecido y algún nombre en común
+export function pareceMismoCargo(p, d) {
+  if (Math.sign(p.importe) !== Math.sign(d.importe) || diasEntre(p.fecha, d.fecha) > 6) return false;
+  if (Math.abs(Math.abs(d.importe) - Math.abs(p.importe)) > Math.max(1, Math.abs(p.importe) * 0.3)) return false;
+  const tp = tokens(p.conceptoBanco || p.concepto), td = tokens(d.conceptoBanco || d.concepto);
+  return [...tp].some(t => td.has(t) || [...td].some(x => x.startsWith(t) || t.startsWith(x)));
+}
 
-// Movimientos del banco -> movimientos de la app (clasificados), separando los que ya existían
+// Movimientos del banco -> movimientos de la app, separando los que ya estaban
 export function prepararImport(movsBanco, S) {
-  const existentes = new Set(S.movs.map(m => m.id));
-  const nuevos = [], repetidos = [];
+  const banco = S.movs.filter(m => m.origen === 'banco');
+  const yaHay = new Map();                       // clave -> cuántos hay ya guardados
+  banco.forEach(m => { const k = claveMov(m); yaHay.set(k, (yaHay.get(k) || 0) + 1); });
+  const enExtracto = new Map(), nuevos = [], repetidos = [], sustituyen = [];
+  const pendientesUsados = new Set();
+  const lote = Date.now();
   for (const b of movsBanco) {
-    const id = idBanco(b);
-    if (existentes.has(id)) { repetidos.push(id); continue; }
+    const k = claveMov(b), n = (enExtracto.get(k) || 0) + 1;
+    enExtracto.set(k, n);
+    if (n <= (yaHay.get(k) || 0)) { repetidos.push(k); continue; }
+    // ¿es la versión definitiva de un cargo que entró como PENDING en un extracto anterior?
+    const pend = !esPendiente(b.concepto) && banco.find(m => esPendiente(m.conceptoBanco || m.concepto) && !pendientesUsados.has(m.id) && pareceMismoCargo(m, b));
     const { categoria, revisar } = clasificar(b.concepto, b.importe, S.aj.reglas);
-    const mov = { id, fecha: b.fecha, concepto: b.concepto, importe: b.importe, saldo: b.saldo, categoria, origen: 'banco',
-      creadoPor: S.usuario.uid, ts: Date.now() };
+    const mov = { id: `lk-${b.fecha}-${hash(k + '#' + n)}`, fecha: b.fecha, concepto: b.concepto, conceptoBanco: b.concepto, importe: b.importe, saldo: b.saldo,
+      categoria, origen: 'banco', creadoPor: S.usuario.uid, ts: lote, lote };
     const mes = mesContable(b.concepto, b.fecha, S.aj.mesSiguiente, norm);
     if (mes) mov.mes = mes;
     if (revisar) mov.revisar = true;
+    if (pend) {                                   // hereda lo que ya habías corregido en el pendiente
+      pendientesUsados.add(pend.id);
+      if (!pend.revisar) { mov.categoria = pend.categoria; delete mov.revisar; if (pend.mes) mov.mes = pend.mes; }
+      sustituyen.push(pend.id);
+    }
     nuevos.push(mov);
   }
-  return { nuevos, repetidos };
+  return { nuevos, repetidos, sustituyen };
+}
+
+// Duplicados ya guardados por importaciones anteriores (con la versión antigua, que dependía del saldo).
+// Se agrupan por clave; dentro de una misma importación las repeticiones son legítimas, entre importaciones distintas no.
+export function buscarDuplicados(S) {
+  const banco = S.movs.filter(m => m.origen === 'banco');
+  const loteDe = m => Math.floor((m.lote || m.ts || 0) / 600000);   // misma importación = mismos 10 minutos
+  const grupos = new Map();
+  banco.forEach(m => { const k = claveMov(m); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(m); });
+  const exactos = [];
+  for (const [k, l] of grupos) {
+    if (l.length < 2) continue;
+    const porLote = new Map(); l.forEach(m => { const x = loteDe(m); porLote.set(x, (porLote.get(x) || 0) + 1); });
+    const legitimos = Math.max(...porLote.values());
+    if (l.length <= legitimos) continue;
+    // se quedan los más antiguos (los que ya habías corregido); sobran los más nuevos
+    const orden = [...l].sort((a, b) => loteDe(a) - loteDe(b) || (a.ts || 0) - (b.ts || 0));
+    const quedan = orden.slice(0, legitimos), sobran = orden.slice(legitimos);
+    sobran.forEach((m, i) => exactos.push({ borrar: m, queda: quedan[i % quedan.length] }));
+  }
+  // cargos PENDING que ya tienen su versión definitiva
+  const pendientes = [];
+  const usados = new Set(exactos.map(x => x.borrar.id));
+  banco.filter(m => esPendiente(m.conceptoBanco || m.concepto) && !usados.has(m.id)).forEach(p => {
+    const d = banco.find(m => m.id !== p.id && !esPendiente(m.conceptoBanco || m.concepto) && !usados.has(m.id) && pareceMismoCargo(p, m));
+    if (d) { pendientes.push({ borrar: p, queda: d }); usados.add(p.id); }
+  });
+  return { exactos, pendientes };
 }
 
 export async function leerExtracto(file) {

@@ -1,7 +1,7 @@
 import { crearStore } from './store.js';
 import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
-import { leerExtracto, prepararImport } from './importador.js';
+import { leerExtracto, prepararImport, buscarDuplicados } from './importador.js';
 import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
@@ -481,12 +481,12 @@ $('#importFile').onchange = async e => {
   try {
     const r = await leerExtracto(file);
     if (!r.movs.length) { toast('No he encontrado movimientos en ese PDF. ¿Es el de «Movimientos de cuenta» de Laboral Kutxa?', 6000); return; }
-    const { nuevos, repetidos } = prepararImport(r.movs, S);
+    const { nuevos, repetidos, sustituyen } = prepararImport(r.movs, S);
     $('#toast').hidden = true;
-    mostrarImport(r, nuevos, repetidos);
+    mostrarImport(r, nuevos, repetidos, sustituyen);
   } catch (err) { console.error(err); toast('No se pudo leer el PDF: ' + err.message, 6000); }
 };
-function mostrarImport(r, nuevos, repetidos) {
+function mostrarImport(r, nuevos, repetidos, sustituyen = []) {
   const fechas = r.movs.map(m => m.fecha).sort();
   const porCat = {};
   nuevos.forEach(m => porCat[m.categoria] = (porCat[m.categoria] || 0) + 1);
@@ -496,6 +496,7 @@ function mostrarImport(r, nuevos, repetidos) {
     <p class="small" style="margin:0">${esc(r.cuenta || 'Laboral Kutxa')}<br>Del ${esc(etiquetaDia(fechas[0]))} ${fechas[0].slice(0, 4)} al ${esc(etiquetaDia(fechas[fechas.length - 1]))} ${fechas[fechas.length - 1].slice(0, 4)}</p>
     <p class="small">${r.saltos ? `<span class="ko-txt">⚠️ El saldo no encadena en ${r.saltos} punto${r.saltos === 1 ? '' : 's'}: puede faltar alguna línea.</span>` : '<span class="ok-txt">✓ Saldo comprobado línea a línea: no falta ningún movimiento.</span>'}</p>
     <div class="imp-res stats"><div class="stat"><div class="v">${r.movs.length}</div><div class="l">Leídos</div></div><div class="stat pos"><div class="v">${nuevos.length}</div><div class="l">Nuevos</div></div><div class="stat"><div class="v">${repetidos.length}</div><div class="l">Ya estaban</div></div></div>
+    ${sustituyen.length ? `<p class="small">${sustituyen.length} cargo${sustituyen.length === 1 ? '' : 's'} «PENDING» de un extracto anterior se sustituye${sustituyen.length === 1 ? '' : 'n'} por su versión definitiva (conservando la categoría que le pusieras).</p>` : ''}
     <p class="small">${nRev} quedarán marcados para revisar (sobre todo Bizums con nombre de persona).${nMes ? ` ${nMes} nóminas de final de mes contarán para el mes siguiente.` : ''}</p>
     <ul class="plist">${top.slice(0, 12).map(([c, n]) => `<li><span>${emojiCat(c)} ${esc(nombreCat(c))}</span><b>${n}</b></li>`).join('')}${top.length > 12 ? `<li><span>y ${top.length - 12} categorías más</span><b></b></li>` : ''}</ul>
     <div class="two"><button class="btn sec" data-x>Cancelar</button><button class="btn" id="impOk" ${nuevos.length ? '' : 'disabled'}>Importar ${nuevos.length}</button></div>`;
@@ -505,6 +506,7 @@ function mostrarImport(r, nuevos, repetidos) {
     $('#impOk').disabled = true; $('#impOk').textContent = 'Importando…';
     try {
       await S.addMany(nuevos);
+      if (sustituyen.length) await S.delMany(sustituyen);
       $('#impBg').hidden = true;
       toast(`${nuevos.length} movimientos importados`);
       curMes = ym(hoyIso()); verTab('mes');
@@ -531,6 +533,27 @@ $('#restaurarFile').onchange = async e => {
     if (d.aj) await S.guardarAj(d.aj);
     toast('Copia recuperada');
   } catch (err) { toast('No se pudo leer: ' + err.message, 5000); }
+};
+$('#dupBtn').onclick = () => {
+  const { exactos, pendientes } = buscarDuplicados(S);
+  if (!exactos.length && !pendientes.length) { toast('No hay movimientos duplicados'); return; }
+  const fila = (x, i, marcado) => `<label class="dup"><input type="checkbox" data-dup="${i}" ${marcado ? 'checked' : ''}><span><b>${esc(x.borrar.concepto)}</b><small>${esc(etiquetaDia(x.borrar.fecha))} · ${signo(x.borrar.importe)}${x.borrar.revisar === false || !x.borrar.revisar ? '' : ' · sin revisar'} — se queda el ${x.queda.revisar ? 'otro' : 'que ya corregiste'}${x.queda.fecha !== x.borrar.fecha ? ` (${esc(etiquetaDia(x.queda.fecha))}, ${signo(x.queda.importe)})` : ''}</small></span></label>`;
+  const todos = [...exactos, ...pendientes];
+  const h = hoja(`<div class="tit"><span>Duplicados encontrados</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    ${exactos.length ? `<p class="small" style="margin-top:0">${exactos.length} movimiento${exactos.length === 1 ? '' : 's'} del banco repetido${exactos.length === 1 ? '' : 's'} por importar extractos que se solapan. Se borra la copia nueva y se queda la que ya tenías (con tus correcciones).</p>${exactos.map((x, i) => fila(x, i, true)).join('')}` : ''}
+    ${pendientes.length ? `<p class="small">${pendientes.length} cargo${pendientes.length === 1 ? '' : 's'} «PENDING» que ya tiene${pendientes.length === 1 ? '' : 'n'} su versión definitiva. Revísalos: el importe puede variar un poco.</p>${pendientes.map((x, i) => fila(x, exactos.length + i, true)).join('')}` : ''}
+    <button class="btn danger" id="dupOk">Borrar los marcados</button>`);
+  h.el.querySelector('#dupOk').onclick = async () => {
+    const sel = [...h.el.querySelectorAll('[data-dup]:checked')].map(c => todos[Number(c.dataset.dup)]);
+    if (!sel.length) { h.cerrar(); return; }
+    try {
+      // si la copia que se borra era la que habías corregido, la categoría pasa a la que se queda
+      const cambios = sel.filter(x => x.queda.revisar && !x.borrar.revisar).map(x => ({ id: x.queda.id, patch: { categoria: x.borrar.categoria, revisar: false, ...(x.borrar.mes ? { mes: x.borrar.mes } : {}) } }));
+      if (cambios.length) await S.updMany(cambios);
+      await S.delMany(sel.map(x => x.borrar.id));
+      h.cerrar(); toast(`${sel.length} duplicado${sel.length === 1 ? '' : 's'} borrado${sel.length === 1 ? '' : 's'}`);
+    } catch (e) { fallo(e); }
+  };
 };
 $('#borrarTodo').onclick = async () => {
   if (!await confirmar(`¿Borrar los ${S.movs.length} movimientos?`, 'Borrar todo', 'No se puede deshacer. Guarda antes una copia si la quieres.', true)) return;

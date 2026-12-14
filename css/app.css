@@ -272,3 +272,7 @@ nav.tabs button.on svg{filter:drop-shadow(0 0 6px var(--acc-glow))}
 :root.oculto .ojo .abierto{display:none}
 :root.oculto .ojo .cerrado{display:inline}
 :root.oculto .ojo{color:var(--amber);border-color:var(--amber-l)}
+
+.dup{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:.88rem;margin:0;color:var(--ink)}
+.dup input{width:20px;height:20px;accent-color:var(--red);flex:none;margin-top:2px}
+.dup small{display:block;color:var(--mut);font-size:.74rem}
