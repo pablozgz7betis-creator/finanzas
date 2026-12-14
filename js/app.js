@@ -66,6 +66,7 @@ function montarForm(root, { mov = null, alGuardar }) {
     <div><label for="${p}mes">Cuenta en</label><select id="${p}mes" data-f="mes"></select></div>
   </div>
   ${edit ? `<label class="chk" data-f="todosBox"><input type="checkbox" data-f="todos"><span>Aplicar esta categoría a todos los «<b data-f="cnom"></b>» (también a los que vengan)</span></label>` : ''}
+  ${edit ? '' : '<p class="small">Lo que apuntas a mano cuenta como efectivo (no pasa por el banco) y suma o resta en «Efectivo en mano» (Patrimonio).</p>'}
   <button class="btn" data-f="ok">${edit ? 'Guardar' : 'Añadir'}</button>
   ${edit ? `<button class="btn danger" data-f="borrar">Borrar</button>` : ''}`;
   const f = k => root.querySelector(`[data-f="${k}"]`);
@@ -163,6 +164,7 @@ function movLi(m) {
   if (m.mes && m.mes !== ym(m.fecha)) extra.push('cuenta en ' + etiquetaMesK(m.mes).toLowerCase());
   if (m.origen === 'manual' && S.pareja()) extra.push(S.nombreDe(m.creadoPor));
   if (m.origen === 'recurrente') extra.push('recurrente');
+  if (m.origen === 'manual' || m.origen === 'recurrente') extra.push('efectivo');
   if (esGasto(g) && m.importe > 0) extra.push('reembolso');
   const cls = m.importe > 0 ? 'i' : g === 'neu' ? 's' : 'g';
   return `<li data-id="${esc(m.id)}" class="${m.revisar ? 'rev' : ''}"><div class="e">${emojiCat(m.categoria)}</div><div class="t"><b>${esc(m.concepto)}</b><small>${esc(extra.join(' · '))}</small></div><div class="imp ${cls}">${signo(m.importe)}</div></li>`;
@@ -596,7 +598,7 @@ function pintarPatrimonio() {
     pr.yfTs ? `Bolsa: ${new Date(pr.yfTs).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}.` : ''].filter(Boolean).join(' ');
 
   $('#pPlats').innerHTML = P.porPlataforma().map(p => {
-    const sub = p.banco ? (p.banco ? 'Efectivo (saldo del extracto)' : '') : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
+    const sub = p.cart ? (p.cart.base ? `Cuadrado el ${etiquetaDia(p.cart.base.fecha)} · toca para cuadrar` : 'Sin cuadrar todavía · toca para cuadrar') : p.banco ? 'Efectivo (saldo del extracto)' : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
     return `<div class="plat" data-plat="${p.id}"><span class="e">${p.emoji}</span><span><b>${esc(p.nombre)}</b><br><small>${esc(sub)}${p.aportado ? ` · enviado desde el banco ${fmt0(p.aportado)}` : ''}</small></span><span class="v">${fmt(p.valor)}</span></div>`;
   }).join('');
 
@@ -660,12 +662,39 @@ $('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(
 $('#pPlats').onclick = e => { const r = e.target.closest('[data-plat]'); if (r) abrirPlataforma(r.dataset.plat); };
 function abrirPlataforma(pid) {
   const p = P.porPlataforma().find(x => x.id === pid);
+  if (p.cartera) return abrirCartera(p);
   const h = hoja(`<div class="tit"><span>${p.emoji} ${esc(p.nombre)}</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
     ${p.banco ? `<p class="small" style="margin-top:0">El efectivo del banco sale del saldo del último extracto${p.banco ? ` (${fmt(p.banco.saldo)} el ${esc(etiquetaDia(p.banco.fecha))})` : ''}. Aquí puedes añadir otras cosas que tengas en Laboral Kutxa.</p>` : ''}
     <div id="actList">${p.activos.map(a => `<div class="act" data-act="${esc(a.id)}"><span><b>${esc(a.nombre || a.ticker || a.simbolo)}</b>${a.tipo === 'bolsa' && a.nombre !== a.ticker ? ` <small>${esc(a.ticker)}</small>` : ''}<br><small>${a.tipo === 'cripto' || a.tipo === 'bolsa' ? `${fmtCant(a.cantidad)} × ${a.precio == null ? 'sin precio' : fmt(a.precio)}` : 'saldo en €'} · ${esc(CLASE[claseActivo(a)].nombre)}</small></span><span class="v">${a.valor == null ? '—' : fmt(a.valor)}</span></div>`).join('') || '<p class="small">Todavía no has apuntado nada aquí.</p>'}</div>
     <button class="btn" id="actAdd">Añadir activo</button>`);
   h.el.querySelector('#actAdd').onclick = () => { h.cerrar(); editarActivo(pid, null); };
   h.el.querySelector('#actList').onclick = e => { const r = e.target.closest('[data-act]'); if (!r) return; h.cerrar(); editarActivo(pid, (S.aj.activos || []).find(a => a.id === r.dataset.act)); };
+}
+function abrirCartera(p) {
+  const c = p.cart, b = c.base;
+  const h = hoja(`<div class="tit"><span>💵 Efectivo en mano</span><button class="x" data-x aria-label="Cerrar">✕</button></div>
+    <div class="big" style="font-size:1.9rem">${fmt(c.saldo)}</div>
+    <div class="kpi">${b ? `Punto de partida: <b>${fmt(b.valor)}</b> el ${esc(etiquetaDia(b.fecha))}<br>` : 'Aún no has cuadrado el efectivo: se suma todo lo apuntado a mano desde el principio.<br>'}
+      Apuntado a mano desde entonces (ingresos − gastos): <b>${signo(c.manual)}</b><br>Retirado del cajero: <b>${signo(c.cajero)}</b></div>
+    <p class="small">Todo lo que apuntas a mano (la parte de la nómina en efectivo, lo que pagas en efectivo, los recurrentes) se cuenta aquí, porque no pasa por el banco. Lo que gastes en efectivo sin apuntarlo aparece al cuadrar.</p>
+    <label for="cuR">¿Cuánto efectivo tienes ahora mismo?</label><input id="cuR" inputmode="decimal" placeholder="Cuenta billetes y monedas">
+    <label class="chk"><input type="checkbox" id="cuG" ${b ? 'checked' : ''}><span>Apuntar la diferencia como «Gastos en efectivo (sin detallar)»</span></label>
+    <p class="small" id="cuInfo">${b ? 'Recomendado: así lo que gastaste en efectivo sin apuntar entra en los gastos del mes.' : 'La primera vez, mejor sin marcar: solo fija el punto de partida.'}</p>
+    <button class="btn" id="cuOk">Cuadrar efectivo</button>`);
+  const inp = h.el.querySelector('#cuR');
+  inp.oninput = () => { const r = leerImporte(inp.value); if (isNaN(r)) return; const d = r2(r - c.saldo);
+    h.el.querySelector('#cuInfo').textContent = Math.abs(d) < 0.01 ? 'Cuadra exacto.' : d < 0 ? `Faltan ${fmt(-d)}: es lo gastado en efectivo sin apuntar.` : `Sobran ${fmt(d)}: algún ingreso en efectivo sin apuntar.`; };
+  h.el.querySelector('#cuOk').onclick = async () => {
+    const real = leerImporte(inp.value); if (isNaN(real) || real < 0) { toast('Pon cuánto efectivo tienes'); return; }
+    const d = r2(real - c.saldo), hoy = hoyIso();
+    try {
+      if (h.el.querySelector('#cuG').checked && Math.abs(d) >= 0.01) {
+        await S.add(S.nuevoMov({ fecha: hoy, concepto: d < 0 ? 'Gastos en efectivo sin apuntar' : 'Efectivo de más al cuadrar', importe: d, categoria: d < 0 ? 'gasto_efectivo' : 'otros_ing', origen: 'cuadre' }));
+      }
+      await S.guardarAj({ cartera: { valor: real, fecha: hoy, ts: Date.now() } });
+      h.cerrar(); toast('Efectivo cuadrado');
+    } catch (e) { fallo(e); }
+  };
 }
 function editarActivo(pid, act) {
   const a = act || { id: Date.now().toString(36), plat: pid, tipo: pid === 'kraken' || pid === 'hyperliquid' ? 'cripto' : pid === 'xtb' ? 'bolsa' : 'efectivo' };

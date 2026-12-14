@@ -54,7 +54,7 @@ export const CATEGORIAS = [
   c('socios_stc', 'Socios STC', 'var', '⚽'),
   c('extraescolares', 'Campus / extraescolares', 'var', '🤸'),
   c('imp_extra', 'Impuestos extraordinarios', 'var', '🧾'),
-  c('efectivo', 'Efectivo (cajero)', 'var', '💵'),
+  c('gasto_efectivo', 'Gastos en efectivo (sin detallar)', 'var', '💵'),
   c('otros', 'Otros gastos', 'var', '🧾'),
 
   c('restaurantes', 'Restaurantes y bares', 'dis', '🍽️', 162, true),
@@ -90,6 +90,7 @@ export const CATEGORIAS = [
   c('traspaso', 'Traspasos', 'neu', '🔁'),
   c('prestamo_rec', 'Préstamos recibidos / cancelados', 'neu', '🏦'),
   c('compra_puntual', 'Compras puntuales (coche…)', 'neu', '🚙'),
+  c('efectivo', 'Retirada de efectivo (del banco a la cartera)', 'neu', '🏧'),
 ];
 export const CAT = Object.fromEntries(CATEGORIAS.map(x => [x.id, x]));
 export const grupoDe = id => (CAT[id] || CAT.otros).g;

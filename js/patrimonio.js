@@ -6,6 +6,7 @@ import { sigMes, antMes } from './calc.js';
 
 export const PLATAFORMAS = [
   { id: 'lk', nombre: 'Laboral Kutxa', emoji: '🏦', banco: true, cats: [] },
+  { id: 'cash', nombre: 'Efectivo en mano', emoji: '💵', cartera: true, cats: [] },
   { id: 'tr', nombre: 'Trade Republic', emoji: '🟢', cats: ['trade_republic'] },
   { id: 'kraken', nombre: 'Kraken', emoji: '🐙', cats: ['kraken'] },
   { id: 'hyperliquid', nombre: 'Hyperliquid', emoji: '💧', cats: ['hyperliquid'] },
@@ -90,22 +91,40 @@ export function crearPatrimonio(S, C) {
     return { saldo: ultimo.saldo, fecha: ult };
   }
 
+  // Efectivo en mano (cartera): punto de partida que fijas al cuadrar + lo apuntado a mano (no pasa por el banco)
+  // + las retiradas del cajero. Lo gastado en efectivo sin apuntar aparece al cuadrar.
+  function cartera() {
+    const base = aj.cartera || null;
+    const desde = base?.fecha || '0000-00-00';
+    let manual = 0, cajero = 0, n = 0;
+    for (const m of S.movs) {
+      if (m.origen === 'manual' || m.origen === 'recurrente') {
+        // lo apuntado el mismo día del cuadre cuenta si se apuntó después de cuadrar
+        if (base && (m.fecha < desde || (m.fecha === desde && (m.ts || 0) <= (base.ts || 0)))) continue;
+        manual += m.importe; n++;
+      } else if (m.origen === 'banco' && m.categoria === 'efectivo' && (!base || m.fecha > desde)) { cajero -= m.importe; n++; }
+    }
+    return { base, saldo: r2((base?.valor || 0) + manual + cajero), manual: r2(manual), cajero: r2(cajero), n };
+  }
+
   function porPlataforma() {
-    const banco = saldoBanco();
+    const banco = saldoBanco(), cart = cartera();
     return PLATAFORMAS.map(p => {
       const acts = activos.filter(a => a.plat === p.id).map(a => ({ ...a, valor: valorActivo(a), precio: precioActivo(a) }));
       let valor = r2(acts.reduce((s, a) => s + (a.valor || 0), 0));
       if (p.banco && banco) valor = r2(valor + banco.saldo);
+      if (p.cartera) valor = r2(valor + cart.saldo);
       const sinPrecio = acts.filter(a => a.valor == null).length;
       // aportado neto desde el banco (todos los meses importados)
       const aportado = p.cats.length ? r2(-S.movs.filter(m => p.cats.includes(m.categoria)).reduce((s, m) => s + m.importe, 0)) : null;
-      return { ...p, activos: acts, valor, sinPrecio, aportado, banco: p.banco ? banco : null };
+      return { ...p, activos: acts, valor, sinPrecio, aportado, banco: p.banco ? banco : null, cart: p.cartera ? cart : null };
     });
   }
 
   function porClase() {
     const t = Object.fromEntries(CLASES.map(c => [c.id, 0]));
     const b = saldoBanco(); if (b) t.efectivo += b.saldo;
+    t.efectivo = r2(t.efectivo + cartera().saldo);
     for (const a of activos) { const v = valorActivo(a); if (v != null) t[claseActivo(a)] = r2(t[claseActivo(a)] + v); }
     return t;
   }
@@ -201,7 +220,7 @@ export function crearPatrimonio(S, C) {
     return { desde: k0, inicial: ini, aportado, valorHoy, ganancia: r2(valorHoy - aportado), tir: xirr(flujos), faltanPrecios: activos.some(a => valorActivo(a) == null) };
   }
 
-  return { deudasEn, saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
+  return { cartera, deudasEn, saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
 }
 
 export const finMes = k => { const [y, m] = k.split('-').map(Number); return `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
