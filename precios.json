@@ -1,117 +1,117 @@
 {
- "ts": "2026-12-16T02:55:49.368Z",
+ "ts": "2026-12-16T17:57:29.874Z",
  "precios": {
   "EGLN.L": {
-   "eur": 66.61,
-   "precio": 66.61,
+   "eur": 65.69,
+   "precio": 65.69,
    "moneda": "EUR",
    "nombre": "ISHARES PHYSICAL METALS PLC ISH",
    "mercado": "LSE",
-   "ts": "2026-12-16T02:55:48.318Z"
+   "ts": "2026-12-16T17:57:29.195Z"
   },
   "XRPN": {
-   "eur": 6.8577,
-   "precio": 7.37,
+   "eur": 6.5879,
+   "precio": 7.03,
    "moneda": "USD",
    "nombre": "Evernorth Holdings Inc.",
    "mercado": "NGM",
-   "ts": "2026-12-16T02:55:48.481Z"
+   "ts": "2026-12-16T17:57:29.297Z"
   },
   "NVDA": {
-   "eur": 110.9333,
-   "precio": 119.22,
+   "eur": 112.4731,
+   "precio": 120.02,
    "moneda": "USD",
    "nombre": "NVIDIA Corporation",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:48.543Z"
+   "ts": "2026-12-16T17:57:29.342Z"
   },
   "GOOGL": {
-   "eur": 244.3193,
-   "precio": 262.57,
+   "eur": 246.8044,
+   "precio": 263.365,
    "moneda": "USD",
    "nombre": "Alphabet Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:48.597Z"
+   "ts": "2026-12-16T17:57:29.384Z"
   },
   "AMZN": {
-   "eur": 233.4326,
-   "precio": 250.87,
+   "eur": 233.488,
+   "precio": 249.155,
    "moneda": "USD",
    "nombre": "Amazon.com, Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:48.649Z"
+   "ts": "2026-12-16T17:57:29.418Z"
   },
   "META": {
-   "eur": 612.0033,
-   "precio": 657.72,
+   "eur": 625.7745,
+   "precio": 667.764,
    "moneda": "USD",
    "nombre": "Meta Platforms, Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:48.708Z"
+   "ts": "2026-12-16T17:57:29.458Z"
   },
   "NEE": {
-   "eur": 73.695,
-   "precio": 79.2,
+   "eur": 74.6134,
+   "precio": 79.62,
    "moneda": "USD",
    "nombre": "NextEra Energy, Inc.",
    "mercado": "NYQ",
-   "ts": "2026-12-16T02:55:48.797Z"
+   "ts": "2026-12-16T17:57:29.529Z"
   },
   "OKLO": {
-   "eur": 16.9629,
-   "precio": 18.23,
+   "eur": 16.8869,
+   "precio": 18.02,
    "moneda": "USD",
    "nombre": "Oklo Inc.",
    "mercado": "NYQ",
-   "ts": "2026-12-16T02:55:48.849Z"
+   "ts": "2026-12-16T17:57:29.567Z"
   },
   "ORCL": {
-   "eur": 100.7909,
-   "precio": 108.32,
+   "eur": 100.9933,
+   "precio": 107.77,
    "moneda": "USD",
    "nombre": "Oracle Corporation",
    "mercado": "NYQ",
-   "ts": "2026-12-16T02:55:48.913Z"
+   "ts": "2026-12-16T17:57:29.618Z"
   },
   "NVO": {
-   "eur": 37.1173,
-   "precio": 39.89,
+   "eur": 37.1708,
+   "precio": 39.665,
    "moneda": "USD",
    "nombre": "Novo Nordisk A/S",
    "mercado": "NYQ",
-   "ts": "2026-12-16T02:55:49.066Z"
+   "ts": "2026-12-16T17:57:29.678Z"
   },
   "NFLX": {
-   "eur": 54.4989,
-   "precio": 58.57,
+   "eur": 55.7258,
+   "precio": 59.465,
    "moneda": "USD",
    "nombre": "Netflix, Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:49.127Z"
+   "ts": "2026-12-16T17:57:29.717Z"
   },
   "B": {
-   "eur": 31.5158,
-   "precio": 33.87,
+   "eur": 31.5809,
+   "precio": 33.7,
    "moneda": "USD",
    "nombre": "Barrick Mining Corporation",
    "mercado": "NYQ",
-   "ts": "2026-12-16T02:55:49.206Z"
+   "ts": "2026-12-16T17:57:29.780Z"
   },
   "MRVL": {
-   "eur": 138.7922,
-   "precio": 149.16,
+   "eur": 144.8927,
+   "precio": 154.615,
    "moneda": "USD",
    "nombre": "Marvell Technology, Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:49.273Z"
+   "ts": "2026-12-16T17:57:29.835Z"
   },
   "GLXY": {
-   "eur": 8.179,
-   "precio": 8.79,
+   "eur": 8.1811,
+   "precio": 8.73,
    "moneda": "USD",
    "nombre": "Galaxy Digital Inc.",
    "mercado": "NMS",
-   "ts": "2026-12-16T02:55:49.367Z"
+   "ts": "2026-12-16T17:57:29.873Z"
   }
  }
 }
