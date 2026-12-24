@@ -382,7 +382,18 @@ function pintarHistorial() {
 $('#histSeg').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; histModo = b.dataset.h; $$('#histSeg button').forEach(x => x.classList.toggle('on', x === b)); pintar(); };
 
 // ---------------- ajustes ----------------
+function pintarUltimoBanco() {
+  const bm = S.movs.filter(m => m.origen === 'banco');
+  const el = $('#ultBanco');
+  if (!bm.length) { el.hidden = true; return; }
+  const ult = bm.reduce((a, m) => m.fecha > a ? m.fecha : a, '');
+  const f = ult.split('-').reverse().join('/');
+  const dias = Math.round((Date.parse(hoyIso()) - Date.parse(ult)) / 864e5);
+  el.hidden = false;
+  el.innerHTML = `Último movimiento importado: <b>${esc(etiquetaDia(ult))} ${ult.slice(0, 4)}</b>${dias > 0 ? ` (hace ${dias} día${dias === 1 ? '' : 's'})` : ''}.<br>Saca el PDF <b>desde el ${f}</b>, ese día incluido: lo que se repita no se duplica.`;
+}
 function pintarAjustes() {
+  pintarUltimoBanco();
   const nube = S.modo === 'nube', conf = S.nubeConfigurada() && !S.sinNube;
   $('#cuentaInfo').textContent = !conf ? 'Aquí no se puede conectar con la nube (vista previa): los datos se guardan solo en este navegador.'
     : nube ? `Has entrado como ${S.usuario.email}. Todo se guarda en la nube y se ve igual en todos vuestros dispositivos.`
