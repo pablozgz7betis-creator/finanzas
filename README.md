@@ -26,7 +26,7 @@ App web para llevar las cuentas de casa entre dos personas, con todo en común. 
   - Trade Republic, Kraken, Hyperliquid y XTB: con sus activos.
 - **Activos:**
   - Cripto: cantidad, con precio en vivo de CoinGecko cada vez que se abre la app.
-  - Acciones y ETFs: cantidad y ticker de Yahoo. El precio lo actualiza cada 3 horas en días laborables la Action `.github/workflows/precios.yml`, que escribe `precios.json`.
+  - Acciones y ETFs: cantidad y ticker de Yahoo. El precio lo actualiza varias veces al día, en días laborables, la Action `.github/workflows/precios.yml`, que escribe `precios.json`.
   - Efectivo u otros: importe en euros.
 - **Deudas:** pendiente a una fecha, cuota, TAE y el texto del recibo para detectar los pagos en el banco. La app calcula la amortización, los intereses que quedan y cuándo terminas.
 - **Rentabilidad frente a la deuda:** la TIR de todo lo que tienes fuera del banco (desde la primera foto) comparada con la TAE media de tus deudas.

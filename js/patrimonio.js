@@ -42,20 +42,46 @@ export const netoFoto = f => r2((f.efectivo || 0) + (f.fe || 0) + (f.cripto || 0
 // ---------------- precios ----------------
 // Cripto: CoinGecko en vivo (sin clave). Bolsa: precios.json, que actualiza una GitHub Action desde Yahoo Finance.
 const PKEY = 'finanzas-precios';
-let precios = (() => { try { return JSON.parse(localStorage.getItem(PKEY)) || { cg: {}, yf: {}, ts: 0, yfTs: null }; } catch (e) { return { cg: {}, yf: {}, ts: 0, yfTs: null }; } })();
+const VIGENCIA = 5 * 60e3;       // no se vuelve a pedir un precio con menos de 5 minutos
+// cg/cgT: precio y hora de cada cripto · yf/yfTs: precios de bolsa y hora a la que se consultaron · err: último fallo de cada fuente
+const VACIO = () => ({ cg: {}, cgT: {}, yf: {}, yfTs: null, err: {} });
+let precios = (() => { try { return { ...VACIO(), ...JSON.parse(localStorage.getItem(PKEY)), err: {} }; } catch (e) { return VACIO(); } })();
+let yfPedido = 0;
 export const getPrecios = () => precios;
+const idsCripto = activos => [...new Set(activos.filter(a => a.tipo === 'cripto' && a.cgId).map(a => a.cgId))];
+// hora del precio de cripto más antiguo de los que tienes (null si falta alguno)
+export function horaCripto(activos) {
+  const ts = idsCripto(activos).map(id => precios.cgT[id] || 0);
+  return ts.length && Math.min(...ts) > 0 ? Math.min(...ts) : null;
+}
+// ¿son recientes los precios de todas tus criptos? (para no guardar la foto del mes con precios viejos)
+export const criptoAlDia = activos => idsCripto(activos).every(id => Date.now() - (precios.cgT[id] || 0) < 60 * 60e3);
+// Pide solo lo que haga falta. Devuelve true si ha cambiado algo que haya que volver a pintar.
 export async function actualizarPrecios(activos, forzar = false) {
-  if (!forzar && Date.now() - (precios.ts || 0) < 5 * 60e3 && activos.every(a => a.tipo !== 'cripto' || precios.cg[a.cgId] != null)) return precios;
-  const ids = [...new Set(activos.filter(a => a.tipo === 'cripto' && a.cgId).map(a => a.cgId))];
-  const tareas = [];
-  if (ids.length) tareas.push(fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids.join(','))}&vs_currencies=eur`)
-    .then(r => r.ok ? r.json() : null).then(j => { if (j) for (const id of ids) if (j[id]?.eur != null) precios.cg[id] = j[id].eur; }).catch(() => { }));
-  tareas.push(fetch(`precios.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null)
-    .then(j => { if (j?.precios) { precios.yf = j.precios; precios.yfTs = j.ts; } }).catch(() => { }));
+  const ids = idsCripto(activos).filter(id => forzar || Date.now() - (precios.cgT[id] || 0) > VIGENCIA);
+  const tareas = []; let cambio = false;
+  if (ids.length) tareas.push((async () => {
+    try {
+      const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids.join(','))}&vs_currencies=eur`);
+      if (!r.ok) throw new Error(r.status === 429 ? 'demasiadas consultas seguidas' : 'error ' + r.status);
+      const j = await r.json();
+      for (const id of ids) if (j[id]?.eur != null) { precios.cg[id] = j[id].eur; precios.cgT[id] = Date.now(); }
+      precios.err.cripto = null;
+    } catch (e) { precios.err.cripto = e instanceof TypeError ? 'sin conexión o bloqueado por el navegador' : e.message; }
+    cambio = true;
+  })());
+  if (forzar || Date.now() - yfPedido > VIGENCIA) tareas.push((async () => {
+    try {
+      const r = await fetch(`precios.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('error ' + r.status);
+      const j = await r.json();
+      yfPedido = Date.now(); precios.err.bolsa = null;
+      if (j?.precios && (j.ts || '') > (precios.yfTs || '')) { precios.yf = j.precios; precios.yfTs = j.ts; cambio = true; }
+    } catch (e) { precios.err.bolsa = 'no se pudo leer'; }
+  })());
   await Promise.all(tareas);
-  precios.ts = Date.now();
-  try { localStorage.setItem(PKEY, JSON.stringify(precios)); } catch (e) { }
-  return precios;
+  if (cambio) try { const { err, ...g } = precios; localStorage.setItem(PKEY, JSON.stringify(g)); } catch (e) { }
+  return cambio;
 }
 export async function buscarCripto(q) {
   const r = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`);

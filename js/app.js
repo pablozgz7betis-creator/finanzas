@@ -2,7 +2,7 @@ import { crearStore } from './store.js';
 import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport, buscarDuplicados } from './importador.js';
-import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
+import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, horaCripto, criptoAlDia, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -588,11 +588,38 @@ function hoja(html) {
   return { el: bg.querySelector('.sheet'), cerrar };
 }
 
-let preciosPedidos = 0;
 async function refrescarPrecios(forzar = false) {
-  const antes = getPrecios().ts;
-  await actualizarPrecios(S.aj.activos || [], forzar);
-  if (getPrecios().ts !== antes) pintar();
+  const cambio = await actualizarPrecios(S.aj.activos || [], forzar);
+  // si estás escribiendo en una casilla no se repinta, para no borrarte lo escrito
+  const escribiendo = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+  if (cambio && (forzar || !escribiendo)) pintar();
+}
+// Revisión automática: al arrancar, cuando llegan tus activos de la nube, al volver a la app y cada minuto con ella
+// abierta. actualizarPrecios solo consulta lo que tenga más de 5 minutos; tras un fallo se reintenta al minuto.
+let preciosRevisados = 0, preciosClave = '';
+function revisarPrecios() {
+  if (!S.listo || document.hidden) return;
+  const clave = (S.aj.activos || []).map(a => a.cgId || a.ticker || '').join('|');
+  if (clave === preciosClave && Date.now() - preciosRevisados < 55e3) return;
+  preciosClave = clave; preciosRevisados = Date.now();
+  refrescarPrecios();
+}
+document.addEventListener('visibilitychange', revisarPrecios);
+window.addEventListener('pageshow', revisarPrecios);
+window.addEventListener('online', revisarPrecios);
+setInterval(revisarPrecios, 60e3);
+const horaCorta = t => new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function textoPrecios() {
+  const acts = S.aj.activos || [], pr = getPrecios(), l = [];
+  if (acts.some(a => a.tipo === 'cripto')) {
+    const h = horaCripto(acts);
+    l.push(`Cripto: ${h ? 'precios del ' + horaCorta(h) : 'sin precio de alguna moneda'}${pr.err.cripto ? ` (última consulta fallida: ${pr.err.cripto})` : ''}.`);
+  }
+  if (acts.some(a => a.tipo === 'bolsa')) {
+    const finde = [0, 6].includes(new Date().getDay());
+    l.push(`Bolsa: ${pr.yfTs ? 'precios del ' + horaCorta(pr.yfTs) : 'sin precios todavía'}${finde ? ' (fin de semana, bolsa cerrada)' : ''}${pr.err.bolsa ? ` (última consulta fallida: ${pr.err.bolsa})` : ''}.`);
+  }
+  return l.join(' ');
 }
 
 function pintarPatrimonio() {
@@ -603,10 +630,8 @@ function pintarPatrimonio() {
   const fotos = fotosDe(), ant = fotos[antMes(ym(hoyIso()))];
   if (ant) { const d = r2(r.neto - netoFoto(ant)); $('#pVar').textContent = (d >= 0 ? '+' : '') + fmt0(d); $('#pVar').parentElement.className = 'stat ' + (d >= 0 ? 'pos' : 'neg'); }
   else { $('#pVar').textContent = '—'; $('#pVar').parentElement.className = 'stat'; }
-  const pr = getPrecios(), b = P.saldoBanco();
-  $('#pPrecios').textContent = [b ? `Banco: saldo del ${etiquetaDia(b.fecha)} (último extracto).` : 'Importa un extracto para tener el saldo del banco.',
-    pr.ts ? `Cripto: ${new Date(pr.ts).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}.` : '',
-    pr.yfTs ? `Bolsa: ${new Date(pr.yfTs).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}.` : ''].filter(Boolean).join(' ');
+  const b = P.saldoBanco();
+  $('#pPrecios').textContent = `${b ? `Banco: saldo del ${etiquetaDia(b.fecha)} (último extracto).` : 'Importa un extracto para tener el saldo del banco.'} ${textoPrecios()}`;
 
   $('#pPlats').innerHTML = P.porPlataforma().map(p => {
     const sub = p.cart ? (p.cart.base ? `Cuadrado el ${etiquetaDia(p.cart.base.fecha)} · toca para cuadrar` : 'Sin cuadrar todavía · toca para cuadrar') : p.banco ? 'Efectivo (saldo del extracto)' : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
@@ -667,7 +692,7 @@ function lineaSVG(pts, color = 'var(--acc)') {
   return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img"><polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="${color}" fill-opacity=".12"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>
     <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="var(--card)" stroke="${color}" stroke-width="2"/><text x="${pad}" y="${Hh - 4}">${esc(pts[0].l)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt0(ys[ys.length - 1])}</text></svg>`;
 }
-$('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast('Precios actualizados')); };
+$('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast(textoPrecios() || 'No hay activos con precio', 5000)); };
 
 // ---- activos de una plataforma ----
 $('#pPlats').onclick = e => { const r = e.target.closest('[data-plat]'); if (r) abrirPlataforma(r.dataset.plat); };
@@ -724,7 +749,7 @@ function editarActivo(pid, act) {
     else if (a.tipo === 'bolsa') c.innerHTML = `<label>Empresa o ETF</label><div class="row"><input id="aBusB" placeholder="Iberdrola, Apple, Vanguard All-World…" autocomplete="off"><button class="btn inline sec" id="aBusBOk">Buscar</button></div>
       <div class="res" id="aResB"></div>
       <label for="aTick">Ticker (formato Yahoo Finance)</label><input id="aTick" value="${esc(a.ticker || '')}" placeholder="Se rellena al elegir arriba" autocomplete="off" style="text-transform:uppercase">
-      <p class="small" id="aTickInfo">${a.nombre && a.nombre !== a.ticker ? esc(a.nombre) + ' · ' : ''}Si cotiza en varias bolsas, elige la de tu bróker (en Trade Republic y XTB suele valer la alemana o la de origen). El precio se actualiza cada 3 horas los días laborables.</p>
+      <p class="small" id="aTickInfo">${a.nombre && a.nombre !== a.ticker ? esc(a.nombre) + ' · ' : ''}Si cotiza en varias bolsas, elige la de tu bróker (en Trade Republic y XTB suele valer la alemana o la de origen). El precio se actualiza varias veces al día los días laborables.</p>
       <label for="aCant">Cantidad (participaciones)</label><input id="aCant" inputmode="decimal" value="${a.cantidad != null ? String(a.cantidad).replace('.', ',') : ''}">
       <label for="aPm">Precio en € mientras llega el automático (opcional)</label><input id="aPm" inputmode="decimal" value="${a.precioManual ? String(a.precioManual).replace('.', ',') : ''}">`;
     else c.innerHTML = `<label for="aNom">Nombre</label><input id="aNom" value="${esc(a.nombre || (a.tipo === 'efectivo' ? 'Efectivo' : ''))}" placeholder="${a.tipo === 'efectivo' ? 'Efectivo remunerado' : 'Perps Hyperliquid (colateral + PnL)'}">
@@ -845,7 +870,7 @@ function editarFoto(k, nueva = false) {
 // foto automática del mes en curso (solo en la nube y con precios cargados)
 let fotoGuardando = false;
 async function fotoAuto() {
-  if (fotoGuardando || S.modo !== 'nube' || !S.hogar?.miembros?.length || !getPrecios().ts) return;
+  if (fotoGuardando || S.modo !== 'nube' || !S.hogar?.miembros?.length || !criptoAlDia(S.aj.activos || [])) return;
   const k = ym(hoyIso()), act = fotosDe()[k];
   const ka = antMes(k), fa = fotosDe()[ka], ba = P.saldoBanco(finMes(ka));
   if (fa && fa.origen === 'auto' && fa.banco != null && ba && ba.fecha.slice(0, 7) === ka && (fa.bancoFecha || '') < ba.fecha && Math.abs(ba.saldo - fa.banco) > 0.005) {
@@ -903,7 +928,7 @@ function pintar() {
   else if (tab === 'patri') pintarPatrimonio();
   else pintarAjustes();
   generarRecurrentes();
-  if (Date.now() - preciosPedidos > 5 * 60e3) { preciosPedidos = Date.now(); refrescarPrecios(); }
+  revisarPrecios();
   fotoAuto();
   $('#aviso').hidden = !S.error; $('#aviso').textContent = S.error;
 }

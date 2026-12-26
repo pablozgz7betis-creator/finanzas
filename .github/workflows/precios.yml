@@ -1,7 +1,9 @@
 name: Precios de bolsa
 on:
   schedule:
-    - cron: '17 7-21/3 * * 1-5'   # cada 3 horas en días laborables (hora UTC)
+    # Cada media hora en días laborables (hora UTC). GitHub se salta muchas ejecuciones programadas:
+    # con una cada 3 horas solo salían 1 o 2 al día.
+    - cron: '7,37 7-21 * * 1-5'
   workflow_dispatch: {}            # botón "Run workflow" para lanzarlo a mano
 permissions:
   contents: write
