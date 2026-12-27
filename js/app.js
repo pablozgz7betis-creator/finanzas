@@ -5,7 +5,7 @@ import { leerExtracto, prepararImport, buscarDuplicados } from './importador.js'
 import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, horaCripto, criptoAlDia, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
 import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES, MESL } from './util.js';
 
-import { barrasSVG, lineasSVG, filasSVG } from './graficos.js';
+import { barrasSVG, lineasSVG, filasSVG, chispaSVG, barrasPct } from './graficos.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -35,7 +35,7 @@ const signo = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v));
 function verTab(t) {
   const dir = Math.sign(ORDEN.indexOf(t) - ORDEN.indexOf(tab));
   tab = t; sucio = false; quitarTip();
-  document.querySelector('header').classList.toggle('fino', t !== 'inicio');
+  document.querySelector('header').classList.toggle('fino', t !== 'inicio'); $('#mas').classList.remove('fuera');
   $$('[data-page]').forEach(p => p.hidden = p.dataset.page !== t);
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   pintar(); window.scrollTo(0, 0);
@@ -95,6 +95,8 @@ function ponerTip(h) {
 document.addEventListener('click', e => { const h = e.target.closest?.('.hit'); if (!h) quitarTip(); else if (h.classList.contains('on') && e.pointerType !== 'mouse') quitarTip(); else ponerTip(h); });
 document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const h = e.target.closest?.('.hit'); if (h) ponerTip(h); else if (tip) quitarTip(); });
 window.addEventListener('scroll', () => tip && quitarTip(), { passive: true });
+// el botón + se aparta al bajar (para no tapar cifras) y vuelve al subir o al parar arriba
+{ let y0 = 0; window.addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - y0) < 8 && y > 40) return; $('#mas').classList.toggle('fuera', y > y0 && y > 40); y0 = y; }, { passive: true }); }
 $$('[data-tab]').forEach(b => b.onclick = () => verTab(b.dataset.tab));
 
 // ---------------- selector de categoría ----------------
@@ -177,11 +179,32 @@ function montarAlta() {
     alGuardar: async campos => {
       if (!campos.mes) delete campos.mes;
       await S.add(S.nuevoMov(campos));
-      formAlta.reset();
-      toast('Apuntado');
+      formAlta.reset(); cerrarAlta();
+      toast(`Apuntado: ${campos.concepto}, ${signo(campos.importe)}`);
     },
   });
 }
+const cerrarAlta = () => { $('#altaBg').hidden = true; };
+$('#mas').onclick = () => {
+  if (!S.listo) return;
+  quitarTip();
+  // sugerencias de concepto: las últimas usadas
+  const vistos = new Set(), opts = [];
+  [...S.movs].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(m => { const k = norm(m.concepto); if (k && !vistos.has(k) && opts.length < 80) { vistos.add(k); opts.push(m.concepto); } });
+  let dl = $('#conceptos'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'conceptos'; document.body.appendChild(dl); }
+  dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
+  if (!formAlta.f('importe').value) { formAlta.f('fecha').value = hoyIso(); formAlta.f('fecha').onchange(); }
+  formAlta.repintar(); $('#altaBg').hidden = false; formAlta.f('importe').focus();
+};
+$('#altaBg').onclick = e => { if (e.target.id === 'altaBg' || e.target.closest('[data-x]')) cerrarAlta(); };
+
+// ---------------- secciones plegables (Ajustes y algunas de Patrimonio y Evolución) ----------------
+const abrirPleg = (sec, si) => { sec.classList.toggle('abierta', si); sec.querySelector('h2').setAttribute('aria-expanded', si); };
+$$('[data-pleg]').forEach(sec => {
+  const h = sec.querySelector('h2'); h.setAttribute('role', 'button'); h.tabIndex = 0; abrirPleg(sec, false);
+  h.onclick = () => abrirPleg(sec, !sec.classList.contains('abierta'));
+  h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.onclick(); } };
+});
 
 function editar(m) {
   const sh = $('#editSheet');
@@ -257,7 +280,8 @@ function pintarCabecera() {
   $('#syncTxt').textContent = nube ? 'Sincronizado' : 'En este dispositivo';
   $('#hdHola').textContent = nube ? `Hola, ${S.nombreDe(S.usuario.uid)}` : 'Finanzas';
   const nRev = S.movs.filter(m => m.revisar).length;
-  $('#revisarBanner').hidden = !nRev || tab === 'movs';
+  $('#revisarBanner').hidden = !nRev || tab !== 'inicio';
+  $('#nRev').hidden = !nRev; $('#nRev').textContent = nRev > 99 ? '99+' : nRev; $('#fRevN').textContent = nRev ? ` (${nRev})` : '';
   $('#revisarBanner').textContent = `🔎 ${nRev} movimiento${nRev === 1 ? '' : 's'} del banco por revisar: toca para clasificarlos`;
 }
 $('#revisarBanner').onclick = () => { lista = { ...lista, rev: true, mes: '', cat: '', q: '' }; verTab('movs'); };
@@ -277,28 +301,33 @@ function pintarRitmo() {
     : med != null ? `${r.banco ? `Hasta el ${dia(r.corte)} (último extracto)` : `A día ${r.corte}`} llevas <b>${fmt0(val)}</b>: ${Math.abs(val - med) < 1 ? 'lo mismo que' : `<b class="${val > med ? 'neg' : 'pos'}">${fmt0(Math.abs(val - med))} ${val > med ? 'más' : 'menos'}</b> que`} ${r.nMeses === 1 ? 'el mes anterior' : `la media de los ${r.nMeses} meses anteriores`} a esas alturas.`
       : r.banco ? `Datos del banco hasta el ${dia(r.corte)}.` : '';
 }
+const ultimoBanco = () => S.movs.reduce((a, m) => m.origen === 'banco' && m.fecha > a ? m.fecha : a, '');
 function pintarInicio() {
   pintarRitmo();
-  formAlta.repintar();
-  const actual = iso(lunes(new Date()));
-  const s = C.semana(parse(curSem));
-  $('#semLbl').innerHTML = `${esc(s.etiqueta)}${curSem === actual ? '<small>en curso</small>' : ''}`;
+  // semana
+  const actual = iso(lunes(new Date())), s = C.semana(parse(curSem)), ban = ultimoBanco();
+  $('#semLbl').innerHTML = `${esc(s.etiqueta)}${curSem === actual ? '<small>esta semana</small>' : ''}`;
   $('#next').disabled = curSem >= actual;
-  $('#sBud').textContent = fmt0(s.presupuesto);
-  $('#sOut').textContent = fmt0(s.gastado);
-  $('#sBal').textContent = fmt0(s.quedan);
-  $('#sBalBox').className = 'stat ' + (s.quedan >= 0 ? 'pos' : 'neg');
-  $('#sBalLbl').textContent = s.quedan >= 0 ? (curSem === actual ? 'Te quedan' : 'Sobró') : 'Te pasas';
-  const cats = Object.entries(s.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const max = cats[0]?.[1] || 1;
+  $('#sBal').textContent = fmt0(Math.abs(s.quedan)); $('#sBal').className = s.quedan >= 0 ? 'pos' : 'neg';
+  $('#sBalLbl').textContent = s.quedan < 0 ? 'te has pasado' : curSem === actual ? 'te quedan' : 'sobraron';
+  $('#sBar').innerHTML = barra(s.gastado, s.presupuesto);
+  $('#sTxt').textContent = `${fmt0(s.gastado)} gastados de ${fmt0(s.presupuesto)} para el día a día.${ban && ban < s.desde ? ' Sin extracto de esta semana: solo cuenta lo apuntado a mano.' : ''}`;
+  const cats = Object.entries(s.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), max = cats[0]?.[1] || 1;
   $('#sCats').innerHTML = cats.map(([c, v]) => `<div class="cat"><span>${emojiCat(c)}</span><div>${esc(nombreCat(c))}<div class="bar"><i style="width:${v / max * 100}%"></i></div></div><b>${fmt(v)}</b></div>`).join('');
-  $('#sMovs').innerHTML = s.movs.length ? listaPorDias(s.movs) : '<li class="empty" style="display:block">Sin movimientos esta semana.<br><small>Apunta arriba o importa el extracto del banco en Ajustes.</small></li>';
-  // autocompletar conceptos
-  const vistos = new Set(), opts = [];
-  [...S.movs].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(m => { const k = norm(m.concepto); if (k && !vistos.has(k) && opts.length < 80) { vistos.add(k); opts.push(m.concepto); } });
-  let dl = $('#conceptos'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'conceptos'; document.body.appendChild(dl); }
-  dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
+  $('#sDet').hidden = !s.movs.length; $('#sDetN').textContent = s.movs.length === 1 ? 'Ver el movimiento' : `Ver los ${s.movs.length} movimientos`;
+  $('#sMovs').innerHTML = listaPorDias(s.movs);
+  // patrimonio
+  const r = P.resumen(), fotos = fotosDe(), hoyK = ym(hoyIso()), ks = Object.keys(fotos).filter(k => k < hoyK).sort(), ant = fotos[antMes(hoyK)];
+  $('#iNeto').textContent = fmt0(r.neto); $('#iNeto').classList.toggle('neg', r.neto < 0);
+  const d = ant ? r.neto - netoFoto(ant) : null;
+  $('#iVar').innerHTML = d == null ? 'Activos menos deudas' : `<b class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : ''}${fmt0(d)}</b> desde final de ${MESL[Number(antMes(hoyK).slice(5)) - 1]}`;
+  $('#iChispa').innerHTML = chispaSVG([...ks.map(k => netoFoto(fotos[k])), r.neto]);
+  // extracto
+  const dias = ban ? Math.round((Date.parse(hoyIso()) - Date.parse(ban)) / 864e5) : null;
+  $('#iBanco').innerHTML = !ban ? 'Aún no has importado ningún extracto.' : `Banco al día hasta el <b>${esc(etiquetaDia(ban).toLowerCase())}</b>${dias > 0 ? `, hace ${dias} día${dias === 1 ? '' : 's'}` : ''}.`;
 }
+$('#iPatri').onclick = () => verTab('patri');
+$('#iImport').onclick = () => $('#importFile').click();
 // ojo: ocultar / mostrar todas las cantidades en € (se recuerda en este dispositivo)
 function ponerOculto(v) {
   setOculto(v);
@@ -335,20 +364,22 @@ function pintarMes() {
   partes.push(`liquidez tras invertir ${fmt(x.liquidez)}`);
   if (x.revisar) partes.push(`${x.revisar} por revisar`);
   $('#mResumen').textContent = partes.join(' · ');
-  const plegados = leerPlegados();
+  const abiertos = leerAbiertos();
   pintarAnillos(x);
   $('#mGrupos').innerHTML = GRUPOS.map(g => {
     const cats = CATEGORIAS.filter(c => c.g === g.id).map(c => ({ c, real: x.cats[c.id] || 0, pres: x.pres(c.id) }))
       .sort((a, b) => (Math.abs(b.real) > 0.004) - (Math.abs(a.real) > 0.004) || b.real - a.real || b.pres - a.pres);
     const real = x.grupos[g.id], pres = x.presGrupo[g.id];
     const ing = g.id === 'ing';
-    return `<section class="grupo ${plegados.includes(g.id) ? 'plegado' : ''}" data-g="${g.id}"><div class="gh"><span>${esc(g.nombre)}</span><span><span class="num">${fmt(real)}</span>${pres > 0 && g.id !== 'neu' ? ` <small>de ${fmt0(pres)}</small>` : ''}</span></div>
+    const pasadas = ing || g.id === 'neu' ? [] : cats.filter(o => o.pres > 0 && o.real > o.pres * 1.0001).sort((a, b) => (b.real - b.pres) - (a.real - a.pres));
+    return `<section class="grupo ${abiertos.includes(g.id) ? '' : 'plegado'}" data-g="${g.id}"><div class="gh" role="button" tabindex="0" aria-expanded="${abiertos.includes(g.id)}"><span class="gt"><i style="background:${COLOR_G[g.id]}"></i>${esc(g.nombre.split(' (')[0])}</span><span class="gv"><span class="num">${fmt0(real)}</span>${pres > 0 && g.id !== 'neu' ? ` <small>${ing ? 'previsto' : 'de'} ${fmt0(pres)}</small>` : ''}</span>
+      ${g.id === 'neu' ? '<small class="gn">Traspasos, préstamos y compras puntuales</small>' : pres > 0 ? barra(real, pres, ing, g.id === 'fij') : ''}${pasadas.length ? `<small class="gn">Por encima de lo previsto: <b class="neg">${esc(pasadas.slice(0, 3).map(o => o.c.nombre).join(', '))}${pasadas.length > 3 ? ` y ${pasadas.length - 3} más` : ''}</b></small>` : ''}</div>
       ${cats.map(o => `<div class="crow ${Math.abs(o.real) > 0.004 ? '' : 'cero'}" data-c="${o.c.id}"><span>${o.c.emoji}</span><span class="n">${esc(o.c.nombre)}</span><span class="v">${fmt(o.real)}${o.pres > 0 ? `<small>${ing ? 'previsto' : 'de'} ${fmt0(o.pres)}</small>` : ''}</span>${g.id === 'neu' ? '' : barra(o.real, o.pres, ing, g.id === 'fij')}</div>`).join('')}</section>`;
   }).join('');
 }
 // Anillo interior: grupos. Anillo exterior: categorías de cada grupo (mismo color, más claro cuanto menos pesan).
 let anilloModo = 'gastos';
-const COLOR_G = { ing: 'var(--green)', neu: 'var(--mut)', fij: 'var(--blue)', var: 'var(--amber)', dis: 'var(--acc)', inv: 'var(--violet)' };
+const COLOR_G = { ing: 'var(--green)', neu: 'var(--mut)', fij: 'var(--blue)', var: 'var(--amber)', dis: 'var(--pink)', inv: 'var(--violet)' };
 function arco(cx, cy, r0, r1, a0, a1) {
   const p = (r, a) => `${(cx + r * Math.sin(a)).toFixed(2)},${(cy - r * Math.cos(a)).toFixed(2)}`, g = a1 - a0 > Math.PI ? 1 : 0;
   if (a1 - a0 >= 2 * Math.PI - 1e-6) a1 = a0 + 2 * Math.PI - 1e-4;
@@ -360,7 +391,7 @@ function pintarAnillos(x) {
     .map(d => ({ ...d, v: d.cats.reduce((s, o) => s + o.v, 0) })).filter(d => d.v > 0);
   const total = datos.reduce((s, d) => s + d.v, 0);
   $$('#anSeg button').forEach(b => b.classList.toggle('on', b.dataset.an === anilloModo));
-  if (!total) { $('#anillo').innerHTML = '<p class="empty">Sin gastos este mes.</p>'; $('#anLeyenda').innerHTML = ''; $('#anTot').innerHTML = ''; $('#anPct').textContent = ''; return; }
+  if (!total) { $('#anillo').innerHTML = '<p class="empty">Sin gastos este mes.</p>'; $('#anLeyenda').innerHTML = ''; $('#topCard').hidden = true; $('#anTot').innerHTML = ''; $('#anPct').textContent = ''; return; }
   const C0 = 110, gap = 0.012; let a = 0, inner = '', outer = '';
   for (const d of datos) {
     const a1 = a + d.v / total * 2 * Math.PI;
@@ -379,19 +410,24 @@ function pintarAnillos(x) {
   $('#anTot').innerHTML = `<span>${anilloModo === 'todo' ? 'Gastos + inversión' : 'Gastos'}</span><b>${esc(fmt0(neto))}</b>${dev.length ? `<small>Ya descontados ${esc(fmt0(total - neto))} de reembolsos (${esc(dev.map(c => c.nombre).join(', '))})</small>` : ''}`;
   $('#anPct').textContent = pctIng != null ? `${pctIng} % de lo que ingresas` : '';
   $('#anillo').innerHTML = `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Reparto del gasto">${inner}${outer}</svg>`;
-  const top = datos.flatMap(d => d.cats.map((o, i) => ({ ...o, g: d.g, op: Math.max(0.35, 0.95 - i * 0.12) }))).sort((p, q) => q.v - p.v).slice(0, 8);
-  $('#anLeyenda').innerHTML = datos.map(d => `<li class="lg-g"><span><i style="background:${COLOR_G[d.g]}"></i>${esc(GRUPO[d.g].nombre)}</span><b>${fmt0(d.v)} <small>${Math.round(d.v / total * 100)} %</small></b></li>`).join('')
-    + `<li class="lg-sep">Las que más pesan</li>` + top.map(o => `<li data-c="${o.c.id}" style="cursor:pointer"><span><i style="background:${COLOR_G[o.g]};opacity:${o.op}"></i>${o.c.emoji} ${esc(o.c.nombre)}</span><b>${fmt0(o.v)} <small>${Math.round(o.v / total * 100)} %</small></b></li>`).join('');
+  const top = datos.flatMap(d => d.cats.map((o, i) => ({ ...o, g: d.g, op: Math.max(0.35, 0.95 - i * 0.12) }))).sort((p, q) => q.v - p.v).slice(0, 6);
+  $('#topCard').hidden = false;
+  $('#anLeyenda').innerHTML = top.map(o => `<li data-c="${o.c.id}" style="cursor:pointer"><span><i style="background:${COLOR_G[o.g]};opacity:${o.op}"></i>${o.c.emoji} ${esc(o.c.nombre)}</span><b>${fmt0(o.v)} <small>${Math.round(o.v / total * 100)} %</small></b></li>`).join('');
 }
 const irACat = id => { lista = { ...lista, mes: curMes, cat: id, rev: false, q: '', n: 150 }; verTab('movs'); };
 $('#anillo').onclick = e => { const p = e.target.closest('[data-c]'); if (p) irACat(p.dataset.c); };
 $('#anLeyenda').onclick = e => { const p = e.target.closest('[data-c]'); if (p) irACat(p.dataset.c); };
 $('#anSeg').onclick = e => { const b = e.target.closest('[data-an]'); if (b) { anilloModo = b.dataset.an; pintar(); } };
 
-const leerPlegados = () => { try { return JSON.parse(localStorage.getItem('finanzas-plegados')) || ['neu']; } catch (e) { return ['neu']; } };
+const leerAbiertos = () => { try { return JSON.parse(localStorage.getItem('finanzas-abiertos')) || []; } catch (e) { return []; } };
+$('#mGrupos').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.gh')) { e.preventDefault(); e.target.click(); } };
 $('#mGrupos').onclick = e => {
   const gh = e.target.closest('.gh');
-  if (gh) { const id = gh.parentElement.dataset.g, l = leerPlegados(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id); try { localStorage.setItem('finanzas-plegados', JSON.stringify(l)); } catch (err) { } gh.parentElement.classList.toggle('plegado'); return; }
+  if (gh) {
+    const id = gh.parentElement.dataset.g, l = leerAbiertos(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id);
+    try { localStorage.setItem('finanzas-abiertos', JSON.stringify(l)); } catch (err) { }
+    gh.parentElement.classList.toggle('plegado', i >= 0); gh.setAttribute('aria-expanded', i < 0); return;
+  }
   const r = e.target.closest('[data-c]'); if (!r) return; lista = { ...lista, mes: curMes, cat: r.dataset.c, rev: false, q: '', n: 150 }; verTab('movs'); };
 $('#mPrev').onclick = () => { curMes = antMes(curMes); pintar(); };
 $('#mNext').onclick = () => { curMes = sigMes(curMes); pintar(); };
@@ -452,18 +488,22 @@ function pintarHistorial() {
   const val = p => p.sinDatos ? 0 : histModo === 'semana' ? p.quedan : p.ahorro;      // semana sin extracto todavía: no es ahorro, es que faltan datos
   $('#histNota').textContent = histModo === 'semana' ? `Lo que sobró (o faltó) del presupuesto semanal del día a día: ${fmt0(C.presSemanal())}.` : 'Ahorro real = ingresos − gastos. La inversión y los traspasos no restan.';
   const vis = ps.slice(histModo === 'año' ? 0 : histModo === 'mes' ? -24 : -26), varios = histModo === 'mes' && vis.length && vis[0].k.slice(0, 4) !== vis[vis.length - 1].k.slice(0, 4);
-  $('#bars').innerHTML = vis.length ? barrasSVG(vis.map(p => ({ l: histModo === 'mes' ? etqMes(p.k, varios) : p.label, v: val(p), cur: p.enCurso, t: `${p.long}${p.enCurso ? ' (en curso)' : ''}\n${p.sinDatos ? 'Sin extracto todavía' : fmt(val(p))}` })), { alto: 190, titulo: histModo === 'semana' ? 'Sobrante del presupuesto semanal' : 'Ahorro real' })
+  const doble = histModo !== 'semana' && ps.some(p => p.inversion);      // meses y años: ahorro y, al lado, inversión
+  $('#lgInv').hidden = !doble;
+  $('#bars').innerHTML = vis.length ? barrasSVG(vis.map(p => ({ l: histModo === 'mes' ? etqMes(p.k, varios) : p.label, v: val(p), v2: p.inversion || 0, cur: p.enCurso,
+    t: `${p.long}${p.enCurso ? ' (en curso)' : ''}\n${p.sinDatos ? 'Sin extracto todavía' : doble ? `Ahorro: ${fmt(p.ahorro)}\nInversión: ${fmt(p.inversion)}` : fmt(val(p))}` })), { alto: 200, color2: doble ? COLOR_G.inv : null, titulo: histModo === 'semana' ? 'Sobrante del presupuesto semanal' : 'Ahorro real e inversión' })
     : '<p class="empty">Aún no hay datos: importa el extracto del banco en Ajustes.</p>';
   $('#plist').innerHTML = [...ps].reverse().map(p => {
     const v = val(p);
     const sub = p.sinDatos ? 'Sin extracto todavía' : histModo === 'semana' ? `Día a día ${fmt(p.gastado)}` : `Ingresos ${fmt0(p.ingresos)} · Gastos ${fmt0(p.gastos)} · Invertido ${fmt0(p.inversion)}`;
     return `<li><span>${esc(p.long)}${p.enCurso ? ' <span class="tag">en curso</span>' : ''}<br><small style="color:var(--mut)">${esc(sub)}</small></span>${p.sinDatos ? '<b>—</b>' : `<b class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${fmt(v)}</b>`}</li>`;
   }).join('');
-  // acumulado (solo meses)
-  $('#lineaCard').hidden = histModo !== 'mes' || ps.length < 2;
-  if (histModo === 'mes' && ps.length >= 2) {
-    const anios = ps[0].k.slice(0, 4) !== ps[ps.length - 1].k.slice(0, 4);
-    $('#linea').innerHTML = `<p class="small" style="margin:0 0 4px">Desde ${esc(ps[0].long.toLowerCase())}: <b>${fmt(ps[ps.length - 1].acc)}</b></p>` + lineasSVG(ps.map(p => etqMes(p.k, anios)), [{ v: ps.map(p => p.acc), color: 'var(--acc)' }], { area: true, titulo: 'Ahorro acumulado', largas: ps.map(p => p.long) });
+  // en qué se ha ido lo ahorrado (meses completos)
+  const c = doble ? C.historialMeses().filter(p => !p.enCurso) : [], a = c.reduce((s, p) => s + p.ahorro, 0), i = c.reduce((s, p) => s + p.inversion, 0);
+  $('#lineaN').hidden = !c.length;
+  if (c.length) {
+    const u = c[c.length - 1], mismo = c[0].k.slice(0, 4) === u.k.slice(0, 4);
+    $('#lineaN').innerHTML = `De ${esc(mismo ? MESL[Number(c[0].k.slice(5)) - 1] : c[0].long.toLowerCase())} a ${esc(MESL[Number(u.k.slice(5)) - 1])} de ${u.k.slice(0, 4)} has ahorrado <b>${fmt0(a)}</b> y has invertido <b>${fmt0(i)}</b>. ` + (i > a + 1 ? `Los <b class="neg">${fmt0(i - a)}</b> de más han salido de lo que ya había en la cuenta o de préstamos.` : a > 0 ? `Inviertes el ${Math.round(i / a * 100)} % de lo que ahorras.` : '');
   }
 }
 $('#histSeg').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; histModo = b.dataset.h; $$('#histSeg button').forEach(x => x.classList.toggle('on', x === b)); pintar(); };
@@ -493,6 +533,7 @@ function pintarAjustes() {
   $('#cuentaInfo').textContent = !conf ? 'Aquí no se puede conectar con la nube (vista previa): los datos se guardan solo en este navegador.'
     : nube ? `Has entrado como ${S.usuario.email}. Todo se guarda en la nube y se ve igual en todos vuestros dispositivos.`
       : 'Entra con Google para guardar en la nube y compartir con tu pareja. Lo que hayas apuntado en este dispositivo se sube la primera vez.';
+  if (conf && !nube) abrirPleg($('#cuentaCard'), true);
   $('#login').hidden = !conf || nube; $('#logout').hidden = !nube;
   $('#hogarCard').hidden = !nube || !S.hogar;
   if (nube && S.hogar) {
@@ -703,20 +744,21 @@ document.addEventListener('visibilitychange', revisarPrecios);
 window.addEventListener('pageshow', revisarPrecios);
 window.addEventListener('online', revisarPrecios);
 setInterval(revisarPrecios, 60e3);
-const horaCorta = t => new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const horaCorta = t => { const d = new Date(t), h = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); return iso(d) === hoyIso() ? h : `${d.getDate()} ${MES[d.getMonth()]}, ${h}`; };
 function textoPrecios() {
   const acts = S.aj.activos || [], pr = getPrecios(), l = [];
   if (acts.some(a => a.tipo === 'cripto')) {
     const h = horaCripto(acts);
-    l.push(`Cripto: ${h ? 'precios del ' + horaCorta(h) : 'sin precio de alguna moneda'}${pr.err.cripto ? ` (última consulta fallida: ${pr.err.cripto})` : ''}.`);
+    l.push(`Cripto: ${h ? horaCorta(h) : 'sin precio de alguna moneda'}${pr.err.cripto ? ` (última consulta fallida: ${pr.err.cripto})` : ''}`);
   }
   if (acts.some(a => a.tipo === 'bolsa')) {
     const finde = [0, 6].includes(new Date().getDay());
-    l.push(`Bolsa: ${pr.yfTs ? 'precios del ' + horaCorta(pr.yfTs) : 'sin precios todavía'}${finde ? ' (fin de semana, bolsa cerrada)' : ''}${pr.err.bolsa ? ` (última consulta fallida: ${pr.err.bolsa})` : ''}.`);
+    l.push(`Bolsa: ${pr.yfTs ? horaCorta(pr.yfTs) : 'sin precios todavía'}${finde ? ' (cerrada)' : ''}${pr.err.bolsa ? ` (última consulta fallida: ${pr.err.bolsa})` : ''}`);
   }
-  return l.join(' ');
+  return l.join(' · ');
 }
 
+let asigEdit = false;
 function pintarPatrimonio() {
   const r = P.resumen();
   $('#pNeto').textContent = fmt(r.neto);
@@ -726,40 +768,52 @@ function pintarPatrimonio() {
   if (ant) { const d = r2(r.neto - netoFoto(ant)); $('#pVar').textContent = (d >= 0 ? '+' : '') + fmt0(d); $('#pVar').parentElement.className = 'stat ' + (d >= 0 ? 'pos' : 'neg'); }
   else { $('#pVar').textContent = '—'; $('#pVar').parentElement.className = 'stat'; }
   const b = P.saldoBanco();
-  $('#pPrecios').textContent = `${b ? `Banco: saldo del ${etiquetaDia(b.fecha)} (último extracto).` : 'Importa un extracto para tener el saldo del banco.'} ${textoPrecios()}`;
+  $('#pPrecios').textContent = [b ? `Banco: ${etiquetaDia(b.fecha).toLowerCase()}` : 'Importa un extracto para tener el saldo del banco', textoPrecios()].filter(Boolean).join(' · ');
 
   $('#pPlats').innerHTML = P.porPlataforma().map(p => {
     const sub = p.cart ? (p.cart.base ? `Cuadrado el ${etiquetaDia(p.cart.base.fecha)} · toca para cuadrar` : 'Sin cuadrar todavía · toca para cuadrar') : p.banco ? 'Efectivo (saldo del extracto)' : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
-    return `<div class="plat" data-plat="${p.id}"><span class="e">${p.emoji}</span><span><b>${esc(p.nombre)}</b><br><small>${esc(sub)}${p.aportado ? ` · enviado desde el banco ${fmt0(p.aportado)}` : ''}</small></span><span class="v">${fmt(p.valor)}</span></div>`;
+    return `<div class="plat" data-plat="${p.id}"><span class="e">${p.emoji}</span><span><b>${esc(p.nombre)}</b><br><small>${esc(sub)}${p.aportado ? ` · enviado desde el banco ${fmt0(p.aportado)}` : ''}</small></span><span class="v">${fmt(p.valor)}</span>${p.valor > 0 && r.activos > 0 ? `<div class="pb"><i style="width:${p.valor / r.activos * 100}%"></i></div>` : ''}</div>`;
   }).join('');
 
-  // TIR frente a la deuda
-  const t = P.tir(), ps = r.pasivos;
-  const conTae = ps.filter(p => !p.sinTae && p.pendienteHoy > 0);
+  // inversión: metido, valor y ETF mundial; rentabilidad frente al coste de la deuda
+  const t = P.inversion(), conTae = r.pasivos.filter(p => !p.sinTae && p.pendienteHoy > 0);
   const deuda = r2(conTae.reduce((s, p) => s + p.pendienteHoy, 0));
   const taeMedia = deuda > 0 ? conTae.reduce((s, p) => s + p.pendienteHoy * p.tae, 0) / deuda / 100 : null;
   let html = '';
   if (t) {
-    html += `<div class="kpi">Fuera del banco tienes <b>${fmt(t.valorHoy)}</b>. Desde ${esc(etiquetaMesK(t.desde).toLowerCase())} (con lo que ya había, ${fmt0(t.inicial)}) has metido <b>${fmt0(t.aportado)}</b> en total: ${t.ganancia >= 0 ? 'ganas' : 'pierdes'} <b class="${t.ganancia >= 0 ? 'pos' : 'neg'}">${fmt0(Math.abs(t.ganancia))}</b>.<br>Rentabilidad anual por dinero (TIR): <b>${t.tir == null ? '—' : pct(t.tir)}</b>${t.faltanPrecios ? ' · <i>faltan precios de algún activo</i>' : ''}</div>`;
+    const varios = t.eje[0].slice(0, 4) !== t.eje[t.eje.length - 1].slice(0, 4), idx = t.indice, g = t.ganancia;
+    html += `<div class="stats"><div class="stat"><div class="v">${fmt0(t.aportado)}</div><div class="l">Has metido</div></div><div class="stat"><div class="v">${t.hayValor ? fmt0(t.valorHoy) : '—'}</div><div class="l">Vale hoy</div></div><div class="stat ${!t.hayValor ? '' : g >= 0 ? 'pos' : 'neg'}"><div class="v">${t.hayValor ? (g >= 0 ? '+' : '') + fmt0(g) : '—'}</div><div class="l">${g >= 0 || !t.hayValor ? 'Ganas' : 'Pierdes'}</div></div></div>`;
+    if (t.eje.length > 1) html += `<div class="legend"><span><i class="raya"></i>Metido</span><span><i style="background:var(--acc)"></i>Lo que vale</span>${idx ? '<span><i style="background:var(--blue)"></i>En un ETF mundial</span>' : ''}</div>`
+      + lineasSVG(t.eje.map(k => etqMes(k, varios)), [{ nombre: 'Metido', v: t.metido, color: 'var(--mut)', dash: '4 3' }, ...(idx ? [{ nombre: 'ETF mundial', v: idx.serie, color: 'var(--blue)', fina: true }] : []), { nombre: 'Vale', v: t.valor, color: 'var(--acc)' }], { alto: 185, desdeCero: true, titulo: 'Inversión: metido frente a valor', largas: t.eje.map((k, i) => etiquetaMesK(k) + (i === t.eje.length - 1 ? ' (ahora)' : '')) });
+    if (idx && t.hayValor) { const d = t.valorHoy - idx.valorHoy; html += `<p class="small">Tu cartera vale <b class="${d >= 0 ? 'pos' : 'neg'}">${fmt0(Math.abs(d))} ${d >= 0 ? 'más' : 'menos'}</b> que si hubieras metido lo mismo, los mismos días, en un ETF mundial.</p>`; }
+    if (t.hayValor && t.tir != null) {
+      const filas = [{ nombre: 'Tu cartera', v: t.tir, color: 'var(--acc)' }, ...(idx?.tir != null ? [{ nombre: 'ETF mundial', v: idx.tir, color: 'var(--blue)' }] : []), ...(taeMedia != null ? [{ nombre: 'Lo que cuesta tu deuda', v: taeMedia, color: 'var(--red)' }] : [])];
+      html += `<h3 class="sub">Rentabilidad al año</h3>${barrasPct(filas.map(f => ({ ...f, texto: pct(f.v) })))}`;
+      if (taeMedia != null) { const dif = t.tir - taeMedia; html += `<p class="small">La deuda te cuesta unos <b>${fmt0(deuda * taeMedia)} al año</b>. ${dif > 0.02 ? 'De momento la cartera rinde más que eso.' : dif > 0 ? 'La cartera rinde casi lo mismo, con mucho más riesgo que amortizar.' : `Ahora mismo amortizar gana: es un ${pct(taeMedia)} seguro.`}</p>`; }
+    }
+    html += `<details class="mas"><summary>Cómo se calcula</summary><p class="small">Cuenta todo lo que está fuera del banco, también el fondo de emergencia. Empieza en ${esc(etiquetaMesK(t.desde).toLowerCase())}, y los ${fmt0(t.inicial)} que ya valía entonces cuentan como metidos. Las aportaciones salen de los movimientos del banco.</p>${idx ? `<p class="small">ETF: ${esc(idx.nombre)}, con sus precios de cierre, sin comisiones ni impuestos.</p>` : ''}<p class="small">La rentabilidad al año es la TIR: tiene en cuenta cuándo metiste cada euro.${monthsBetween(t.desde, ym(hoyIso())) < 12 ? ' Con menos de un año de datos exagera hacia arriba y hacia abajo, y tan poco tiempo no distingue acierto de suerte.' : ''}</p></details>`;
+    if (t.faltanPrecios) html += '<p class="small ko-txt">Falta el precio de algún activo: la cifra real es mayor.</p>';
   }
-  if (taeMedia != null && t?.tir != null) {
-    const dif = t.tir - taeMedia, bien = dif > 0.02;
-    html += `<div class="kpi ${bien ? 'bien' : 'mal'}">Tu deuda (${fmt0(deuda)}) cuesta de media <b>${pct(taeMedia)}</b> TAE, unos <b>${fmt0(deuda * taeMedia)} al año</b> en intereses. La cartera rinde <b>${pct(t.tir)}</b>: ${bien ? `le sacas ${pct(dif)} anual, de momento compensa estar endeudado para invertir.` : dif > 0 ? `apenas ${pct(dif)} por encima: no compensa el riesgo; amortizar deuda es una rentabilidad segura del ${pct(taeMedia)}.` : `rinde menos de lo que cuesta la deuda: cada euro que amortizas "rinde" un ${pct(taeMedia)} seguro.`}</div>`;
-  } else if (ps.some(p => p.sinTae)) html += `<p class="small">Pon la TAE de tus deudas (en «Deudas», abajo) para compararla con lo que rinde la cartera.</p>`;
-  if (t && t.tir != null && monthsBetween(t.desde, ym(hoyIso())) < 12) html += `<p class="small">Con menos de un año de datos y mucho cripto, la TIR anualizada exagera en las dos direcciones: tómala como orientación.</p>`;
-  $('#pTir').innerHTML = html || '<p class="small">Faltan datos.</p>';
+  if (r.pasivos.some(p => p.sinTae)) html += `<p class="small">Pon la TAE de tus deudas (en «Deudas», abajo) para compararla con lo que rinde la cartera.</p>`;
+  $('#pInv').innerHTML = html || '<p class="small">Faltan datos.</p>';
 
   // asignación
-  const a = P.asignacion();
-  $('#pAsig').innerHTML = `<p class="small" style="margin-top:0">Reparto de lo invertido (${fmt0(a.inv)}); el efectivo va aparte, medido en meses de gastos cubiertos.</p>` +
-    a.filas.map(f => `<div class="asig"><div class="n">${esc(f.nombre)}<small>${pct(f.pct / 100, 0)} · ${fmt0(f.valor)}${Math.abs(f.ajuste) >= 50 ? ` · ${f.ajuste > 0 ? 'faltan' : 'sobran'} ${fmt0(Math.abs(f.ajuste))}` : ''}</small><div class="dbar"><i style="width:${Math.min(100, f.pct)}%"></i><u style="left:${Math.min(100, f.obj)}%"></u></div></div><input data-asig="${f.id}" inputmode="numeric" value="${f.obj}" aria-label="Objetivo %"></div>`).join('') +
+  const a = P.asignacion(), meses = n => n.toFixed(1).replace('.', ',');
+  const meta = (nombre, texto, p) => `<div class="meta"><span>${nombre}</span><b>${texto}</b><div class="pb"><i style="width:${Math.min(100, Math.max(0, p * 100))}%"></i></div></div>`;
+  $('#pAsig').innerHTML = `<p class="small" style="margin-top:0">Reparto de lo invertido (${fmt0(a.inv)}). La marca es tu objetivo.</p>` +
+    a.filas.map(f => `<div class="asig"><div class="n">${esc(f.nombre)}<small>${pct(f.pct / 100, 0)} de ${f.obj} %${Math.abs(f.ajuste) >= 50 ? ` · ${f.ajuste > 0 ? 'faltan' : 'sobran'} ${fmt0(Math.abs(f.ajuste))}` : ''}</small><div class="dbar"><i style="width:${Math.min(100, f.pct)}%"></i><u style="left:${Math.min(100, f.obj)}%"></u></div></div>${asigEdit ? `<input data-asig="${f.id}" inputmode="numeric" value="${f.obj}" aria-label="Objetivo de ${esc(f.nombre)} en %">` : `<b class="num">${fmt0(f.valor)}</b>`}</div>`).join('') +
     (a.sumaObj !== 100 ? `<p class="small ko-txt">Los objetivos suman ${a.sumaObj} %, deberían sumar 100 %.</p>` : '') +
-    `<div class="kpi">Efectivo <b>${fmt0(a.efectivo)}</b> + fondo de emergencia <b>${fmt0(a.fe)}</b> = ${a.mesesCubiertos == null ? '—' : `<b>${a.mesesCubiertos.toFixed(1).replace('.', ',')} meses</b> de gastos (media ${fmt0(a.gastoMedio)}/mes)`}.<br>Fondo de emergencia: ${fmt0(a.fe)} de ${fmt0(a.feMeta)} (${a.feMeta ? Math.round(a.fe / a.feMeta * 100) : 0} %)${a.fe < a.feMeta ? ` · faltan <b>${fmt0(a.feMeta - a.fe)}</b>` : ' · <span class="pos">completo</span>'}.<br><small style="color:var(--mut)">Meta = ${a.feMeses} meses × gasto medio de los 3 últimos meses completos; se recalcula sola cada mes.</small></div>
-    <div class="two"><div><label for="feMeses">Meses de gasto en el fondo</label><input id="feMeses" inputmode="numeric" value="${a.feMeses}"></div><div style="display:flex;align-items:flex-end"><button class="btn" id="asigOk" style="margin:0">Guardar objetivos</button></div></div>`;
-  $('#asigOk').onclick = () => {
-    const o = {}; $$('[data-asig]').forEach(i => o[i.dataset.asig] = Number(i.value) || 0);
-    S.guardarAj({ asignacion: o, fe: { meses: Math.max(1, Number($('#feMeses').value) || 3) } }).then(() => toast('Objetivos guardados')).catch(fallo);
-  };
+    `<h3 class="sub">Colchón</h3>${meta('Fondo de emergencia', `${fmt0(a.fe)} de ${fmt0(a.feMeta)}`, a.feMeta ? a.fe / a.feMeta : 0)}${a.mesesCubiertos == null ? '' : meta('Fondo + efectivo', `${meses(a.mesesCubiertos)} de ${a.feMeses} meses de gasto`, a.mesesCubiertos / a.feMeses)}
+    <p class="small">Meta: ${a.feMeses} meses de tu gasto medio (${fmt0(a.gastoMedio)}).</p>` +
+    (asigEdit ? `<label for="feMeses">Meses de gasto en el fondo</label><input id="feMeses" inputmode="numeric" value="${a.feMeses}"><div class="two"><button class="btn sec" id="asigNo">Cancelar</button><button class="btn" id="asigOk">Guardar</button></div>` : '<button class="btn sec" id="asigEd">Cambiar objetivos</button>');
+  if (asigEdit) {
+    $('#asigNo').onclick = () => { asigEdit = false; pintar(); };
+    $('#asigOk').onclick = () => {
+      const o = {}; $$('[data-asig]').forEach(i => o[i.dataset.asig] = Number(i.value) || 0);
+      const fe = { meses: Math.max(1, Number($('#feMeses').value) || 3) }; asigEdit = false;
+      S.guardarAj({ asignacion: o, fe }).then(() => toast('Objetivos guardados')).catch(fallo);
+    };
+  } else $('#asigEd').onclick = () => { asigEdit = true; pintar(); };
 
   // pasivos
   $('#pPas').innerHTML = pasivosDe().map(p => {
@@ -782,7 +836,7 @@ function pintarPatrimonio() {
   $('#pGraf').innerHTML = eje.length > 1 ? lineasSVG(eje.map(k => etqMes(k, varios)), [{ v: eje.map(k => k === curK ? r.neto : fotos[k] ? netoFoto(fotos[k]) : null), color: 'var(--acc)' }], { area: true, titulo: 'Patrimonio neto por meses', largas: eje.map(k => etiquetaMesK(k) + (k === curK ? ' (ahora)' : '')) }) : '';
 }
 const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + m2 - m1; };
-$('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast(textoPrecios() || 'No hay activos con precio', 5000)); };
+$('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast(textoPrecios() ? 'Precios. ' + textoPrecios() : 'No hay activos con precio', 5000)); };
 
 // ---- activos de una plataforma ----
 $('#pPlats').onclick = e => { const r = e.target.closest('[data-plat]'); if (r) abrirPlataforma(r.dataset.plat); };
@@ -1010,7 +1064,7 @@ function pintar() {
   if (tab === 'inicio') pintarInicio();
   else if (tab === 'mes') pintarMes();
   else if (tab === 'movs') pintarMovs();
-  else if (tab === 'historial') { const fl = histModo === 'flujo'; $('#flujoBox').hidden = !fl; $$('#histCard > :not(#histSeg)').forEach(x => x.hidden = fl); if (fl) { $('#lineaCard').hidden = true; pintarFlujo(); } else pintarHistorial(); }
+  else if (tab === 'historial') { const fl = histModo === 'flujo'; $('#flujoBox').hidden = !fl; $$('#histCard > :not(#histSeg)').forEach(x => x.hidden = fl); if (fl) pintarFlujo(); else pintarHistorial(); }
   else if (tab === 'patri') pintarPatrimonio();
   else pintarAjustes();
   generarRecurrentes();

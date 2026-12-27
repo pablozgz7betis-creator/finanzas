@@ -44,9 +44,9 @@ export const netoFoto = f => r2((f.efectivo || 0) + (f.fe || 0) + (f.cripto || 0
 const PKEY = 'finanzas-precios';
 const VIGENCIA = 5 * 60e3;       // no se vuelve a pedir un precio con menos de 5 minutos
 // cg/cgT: precio y hora de cada cripto · yf/yfTs: precios de bolsa y hora a la que se consultaron · err: último fallo de cada fuente
-const VACIO = () => ({ cg: {}, cgT: {}, yf: {}, yfTs: null, err: {} });
+const VACIO = () => ({ cg: {}, cgT: {}, yf: {}, yfTs: null, idx: null, err: {} });
 let precios = (() => { try { return { ...VACIO(), ...JSON.parse(localStorage.getItem(PKEY)), err: {} }; } catch (e) { return VACIO(); } })();
-let yfPedido = 0;
+let yfPedido = 0, idxPedido = 0;
 export const getPrecios = () => precios;
 const idsCripto = activos => [...new Set(activos.filter(a => a.tipo === 'cripto' && a.cgId).map(a => a.cgId))];
 // hora del precio de cripto más antiguo de los que tienes (null si falta alguno)
@@ -78,6 +78,14 @@ export async function actualizarPrecios(activos, forzar = false) {
       yfPedido = Date.now(); precios.err.bolsa = null;
       if (j?.precios && (j.ts || '') > (precios.yfTs || '')) { precios.yf = j.precios; precios.yfTs = j.ts; cambio = true; }
     } catch (e) { precios.err.bolsa = 'no se pudo leer'; }
+  })());
+  // histórico diario del ETF mundial (lo escribe la misma tarea de GitHub); cambia una vez al día
+  if (forzar || Date.now() - idxPedido > 6 * 3600e3) tareas.push((async () => {
+    try {
+      const r = await fetch('indice.json', { cache: 'no-cache' }); if (!r.ok) return;
+      const j = await r.json(); idxPedido = Date.now();
+      if (j?.cierres && JSON.stringify(j) !== JSON.stringify(precios.idx)) { precios.idx = j; cambio = true; }
+    } catch (e) { /* sin índice, la gráfica sale sin esa línea */ }
   })());
   await Promise.all(tareas);
   if (cambio) try { const { err, ...g } = precios; localStorage.setItem(PKEY, JSON.stringify(g)); } catch (e) { }
@@ -243,10 +251,30 @@ export function crearPatrimonio(S, C) {
     const valorHoy = r2(cl.cripto + cl.tradfi + cl.fe + cl.materias + cl.inmob);
     flujos.push({ t: hoyIso(), v: valorHoy });
     const aportado = r2(-flujos.slice(0, -1).reduce((s, f) => s + f.v, 0));
-    return { desde: k0, inicial: ini, aportado, valorHoy, ganancia: r2(valorHoy - aportado), tir: xirr(flujos), faltanPrecios: activos.some(a => valorActivo(a) == null) };
+    return { flujos, desde: k0, inicial: ini, aportado, valorHoy, ganancia: r2(valorHoy - aportado), tir: xirr(flujos), faltanPrecios: activos.some(a => valorActivo(a) == null) };
   }
 
-  return { cartera, deudasEn, saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
+  // ---- lo metido frente a lo que vale, mes a mes, y qué valdría lo mismo en un ETF mundial ----
+  // Empieza en el primer balance guardado: lo que ya valía entonces cuenta como metido.
+  function inversion() {
+    const t = tir(); if (!t) return null;
+    const fotos = aj.fotos || FOTOS_EXCEL, hoyK = ym(hoyIso()), eje = [];
+    for (let k = t.desde; k <= hoyK; k = sigMes(k)) eje.push(k);
+    const aport = t.flujos.slice(1, -1).map(f => ({ f: f.t, v: -f.v })).sort((a, b) => a.f.localeCompare(b.f));
+    const hasta = k => k === hoyK ? hoyIso() : finMes(k);
+    const metido = eje.map(k => r2(t.inicial + aport.filter(a => a.f <= hasta(k)).reduce((s, a) => s + a.v, 0)));
+    const valor = eje.map(k => { if (k === hoyK) return activos.length ? t.valorHoy : null; const f = fotos[k]; return f ? r2((f.cripto || 0) + (f.tradfi || 0) + (f.fe || 0) + (f.materias || 0) + (f.inmob || 0)) : null; });
+    let indice = null; const ds = precios.idx?.cierres ? Object.keys(precios.idx.cierres).sort() : [];
+    if (ds.length && ds[0] <= finMes(t.desde)) {
+      const cierre = f => { let c = null; for (const d of ds) { if (d > f) break; c = precios.idx.cierres[d]; } return c; };
+      const serie = eje.map(k => r2(cierre(hasta(k)) * (t.inicial / cierre(finMes(t.desde)) + aport.filter(a => a.f <= hasta(k)).reduce((s, a) => s + a.v / cierre(a.f), 0))));
+      const v = serie[serie.length - 1];
+      indice = { nombre: precios.idx.nombre, serie, valorHoy: v, tir: xirr([...t.flujos.slice(0, -1), { t: hoyIso(), v }]) };
+    }
+    return { ...t, eje, metido, valor, indice, hayValor: activos.length > 0 };
+  }
+
+  return { inversion, cartera, deudasEn, saldoBanco, porPlataforma, porClase, estadoPasivo, estadoPasivos, resumen, asignacion, tir, gastoMedio };
 }
 
 export const finMes = k => { const [y, m] = k.split('-').map(Number); return `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };

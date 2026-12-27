@@ -37,21 +37,23 @@
 
   <!-- ============ INICIO ============ -->
   <div class="page" data-page="inicio">
-    <section class="card" id="formCard"></section>
     <section class="card">
       <div class="nav">
         <button id="prev" aria-label="Semana anterior">‹</button>
         <div class="lbl" id="semLbl"></div>
         <button id="next" aria-label="Semana siguiente">›</button>
       </div>
-      <div class="stats">
-        <div class="stat"><div class="v" id="sBud">0 €</div><div class="l">Presupuesto</div></div>
-        <div class="stat out"><div class="v" id="sOut">0 €</div><div class="l">Día a día</div></div>
-        <div class="stat" id="sBalBox"><div class="v" id="sBal">0 €</div><div class="l" id="sBalLbl">Te quedan</div></div>
-      </div>
+      <div class="semres"><b id="sBal">0 €</b><span id="sBalLbl">te quedan</span></div>
+      <div class="barra" id="sBar"></div>
+      <p class="small" id="sTxt" style="margin-top:6px"></p>
       <div class="cats" id="sCats"></div>
-      <ul class="movs" id="sMovs"></ul>
+      <details class="mas" id="sDet" hidden><summary id="sDetN"></summary><ul class="movs" id="sMovs"></ul></details>
     </section>
+    <button class="card enlace" id="iPatri">
+      <span><small>Patrimonio neto</small><b class="num" id="iNeto">—</b><small id="iVar"></small></span>
+      <span id="iChispa"></span><span class="fl" aria-hidden="true">›</span>
+    </button>
+    <section class="card fila"><p class="small" id="iBanco" style="margin:0"></p><button class="btn inline sec" id="iImport">Importar PDF</button></section>
   </div>
 
   <!-- ============ MES ============ -->
@@ -74,12 +76,12 @@
       </div>
       <p class="small" id="mResumen"></p>
     </section>
-    <section class="card">
-      <h2>¿A dónde se va el dinero?</h2>
+    <div id="mGrupos"></div>
+    <p class="small" style="margin:0 4px 14px;text-align:center">Toca un grupo para ver sus categorías.</p>
+    <section class="card" id="topCard">
+      <h2>Lo que más pesa</h2>
       <ul class="plist leyenda" id="anLeyenda" style="margin-top:0"></ul>
     </section>
-    <div id="mGrupos"></div>
-    <p class="small" style="margin:0 4px 14px;text-align:center">Toca el título de un grupo para plegarlo o desplegarlo.</p>
   </div>
 
   <!-- ============ MOVIMIENTOS ============ -->
@@ -91,7 +93,7 @@
         <select id="fMes" aria-label="Mes"></select>
         <select id="fCat" aria-label="Categoría"></select>
       </div>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" id="fRev">Solo los que hay que revisar</label>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="fRev"><span>Solo los que hay que revisar<span id="fRevN"></span></span></label>
       <p class="small" id="fTotal"></p>
       <ul class="movs" id="lMovs"></ul>
       <button class="btn sec" id="lMas" hidden>Mostrar más</button>
@@ -101,7 +103,7 @@
   <!-- ============ PATRIMONIO ============ -->
   <div class="page" data-page="patri" hidden>
     <section class="card">
-      <div class="big-lbl">Patrimonio neto</div>
+      <div class="cab"><div class="big-lbl">Patrimonio neto</div><button class="ojo" id="pRefresh" aria-label="Actualizar precios" title="Actualizar precios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5"/></svg></button></div>
       <div class="big" id="pNeto">—</div>
       <div id="pGraf"></div>
       <div class="stats" style="margin-top:10px">
@@ -110,13 +112,12 @@
         <div class="stat"><div class="v" id="pVar">—</div><div class="l" id="pVarL">vs mes anterior</div></div>
       </div>
       <p class="small" id="pPrecios"></p>
-      <button class="btn sec" id="pRefresh">Actualizar precios</button>
     </section>
-    <section class="card"><h2>Plataformas</h2><p class="small" style="margin-top:0">Toca una para apuntar qué tienes (cantidad de acciones o criptos, o el saldo en euros).</p><div id="pPlats"></div></section>
-    <section class="card"><h2>Rentabilidad frente a la deuda</h2><div id="pTir"></div></section>
+    <section class="card"><h2>Tu inversión</h2><div id="pInv"></div></section>
+    <section class="card"><h2>Plataformas</h2><p class="small" style="margin-top:0">Toca una para apuntar lo que tienes.</p><div id="pPlats"></div></section>
     <section class="card"><h2>Asignación</h2><div id="pAsig"></div></section>
     <section class="card"><h2>Deudas</h2><div id="pPas"></div><button class="btn sec" id="pasAdd">Añadir deuda</button></section>
-    <section class="card"><h2>Balance mes a mes</h2><p class="small" style="margin-top:0">El mes en curso se guarda solo cada vez que abres la app; al cambiar de mes queda fijo. Toca un mes para corregirlo.</p><ul class="plist" id="pFotos"></ul><button class="btn sec" id="fotoAdd">Añadir un mes a mano</button></section>
+    <section class="card" data-pleg><h2>Balance mes a mes</h2><p class="small" style="margin-top:0">El mes en curso se guarda solo cada vez que abres la app; al cambiar de mes queda fijo. Toca un mes para corregirlo.</p><ul class="plist" id="pFotos"></ul><button class="btn sec" id="fotoAdd">Añadir un mes a mano</button></section>
   </div>
 
   <!-- ============ HISTORIAL ============ -->
@@ -130,8 +131,9 @@
       </div>
       <p class="small" id="histNota"></p>
       <div id="bars"></div>
-      <div class="legend"><span><i style="background:var(--green)"></i>Ahorras</span><span><i style="background:var(--red)"></i>Gastas más de lo que entra</span><span><i style="background:var(--green);opacity:.5"></i>En curso</span></div>
-      <ul class="plist" id="plist"></ul>
+      <div class="legend"><span><i style="background:var(--green)"></i>Ahorras</span><span><i style="background:var(--red)"></i>Gastas más de lo que entra</span><span><i style="background:var(--green);opacity:.5"></i>En curso</span><span id="lgInv"><i style="background:var(--violet)"></i>Inversión</span></div>
+      <p class="small" id="lineaN"></p>
+      <details class="mas"><summary>Ver los números</summary><ul class="plist" id="plist"></ul></details>
     </section>
     <div id="flujoBox" hidden>
       <section class="card">
@@ -141,7 +143,7 @@
         <p class="small" id="fNota"></p>
         <div class="scroll"><table class="tabla" id="fTabla"></table></div>
       </section>
-      <section class="card">
+      <section class="card" data-pleg>
         <h2>Objetivos y supuestos</h2>
         <div class="two"><div><label for="fpInv">Aporte a inversión / mes</label><input id="fpInv" inputmode="decimal"></div><div><label for="fpLiq">Objetivo líquido / mes</label><input id="fpLiq" inputmode="decimal"></div></div>
         <label for="fpTot">Objetivo total / mes (flujo neto)</label><input id="fpTot" inputmode="decimal">
@@ -149,10 +151,6 @@
         <p class="small">Los meses que faltan se proyectan con la media de ingresos y gastos de los 3 últimos meses completos y el aporte a inversión indicado.</p>
       </section>
     </div>
-    <section class="card" id="lineaCard">
-      <h2>Ahorro acumulado</h2>
-      <div id="linea"></div>
-    </section>
   </div>
 
   <!-- ============ AJUSTES ============ -->
@@ -163,7 +161,7 @@
       <div class="legend" id="presLeg"></div>
       <p class="small" id="presNota"></p>
     </section>
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Apariencia</h2>
       <div class="temas" id="temas">
         <button data-tema="oscuro"><div class="mu"><i style="background:#060c0a;border:1px solid #27403a"></i><i style="background:#0e1915"></i><i style="background:#13c46a"></i></div><b>Terminal</b><br><small style="color:var(--mut)">oscuro · verde Betis</small></button>
@@ -171,7 +169,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Importar extracto del banco</h2>
       <p class="small" style="margin-top:0">PDF de «Movimientos de cuenta» de Laboral Kutxa. Se lee en tu móvil u ordenador; no se sube el archivo. Si importas dos veces el mismo periodo, no se duplica nada.</p>
       <div class="kpi" id="ultBanco" hidden></div>
@@ -180,14 +178,14 @@
       <input type="file" id="importFile" accept="application/pdf,.pdf" hidden>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card" id="cuentaCard">
       <h2>Cuenta</h2>
       <p class="small" id="cuentaInfo" style="margin-top:0"></p>
       <button class="btn" id="login">Entrar con Google</button>
       <button class="btn sec" id="logout" hidden>Cerrar sesión</button>
     </section>
 
-    <section class="card" id="hogarCard" hidden>
+    <section data-pleg class="card" id="hogarCard" hidden>
       <h2>Hogar</h2>
       <p class="small" id="hogarInfo" style="margin-top:0"></p>
       <label for="miNombre">Tu nombre</label>
@@ -201,21 +199,21 @@
       </div>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Presupuesto semanal del día a día</h2>
       <p class="small" style="margin-top:0" id="semInfo"></p>
       <div class="row"><input id="semanal" inputmode="decimal" autocomplete="off"><button class="btn inline" id="semanalOk">Guardar</button></div>
       <button class="btn sec" id="semanalAuto">Volver al cálculo automático</button>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Presupuestos mensuales</h2>
       <p class="small" style="margin-top:0">Valores iniciales: tu previsión del Excel o, si no había, tu media real de enero a agosto. 0 = gasto puntual, sin semáforo. ☀️ = cuenta en el día a día.</p>
       <div id="presList"></div>
       <button class="btn" id="presOk">Guardar presupuestos</button>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Recurrentes fuera del banco</h2>
       <p class="small" style="margin-top:0">Ingresos o gastos que no pasan por la cuenta y se repiten cada mes. La app los apunta sola el día indicado, desde el mes de inicio. Si borras uno de un mes concreto, no vuelve a aparecer.</p>
       <div id="recList"></div>
@@ -223,7 +221,7 @@
       <button class="btn" id="recOk">Guardar</button>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Mes contable</h2>
       <p class="small" style="margin-top:0">Los movimientos cuyo concepto contenga este texto y lleguen a partir de ese día del mes cuentan para el mes siguiente.</p>
       <div id="msList"></div>
@@ -231,13 +229,13 @@
       <button class="btn" id="msOk">Guardar</button>
     </section>
 
-    <section class="card" id="reglasCard">
+    <section data-pleg class="card" id="reglasCard">
       <h2>Reglas aprendidas</h2>
       <p class="small" style="margin-top:0">Se crean cuando corriges una categoría y marcas «Aplicar a todos».</p>
       <ul class="plist" id="reglasList"></ul>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Copia de seguridad</h2>
       <div class="two">
         <button class="btn sec" id="exportar">Guardar copia</button>
@@ -247,24 +245,26 @@
       <p class="small">Guarda todos los movimientos y ajustes del hogar en un archivo .json.</p>
     </section>
 
-    <section class="card">
+    <section data-pleg class="card">
       <h2>Zona peligrosa</h2>
       <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
     </section>
-    <p class="small" style="text-align:center;margin-bottom:12px">v0.7 · bloque 2</p>
+    <p class="small" style="text-align:center;margin-bottom:12px">v0.8 · bloque 2</p>
   </div>
 </main>
 
 <nav class="tabs"><div>
   <button class="on" data-tab="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
   <button data-tab="mes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>Mes</button>
-  <button data-tab="movs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/></svg>Movimientos</button>
+  <button data-tab="movs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/></svg>Movimientos<b class="nb" id="nRev" hidden></b></button>
   <button data-tab="patri"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18M11 12.5v2h2v-2"/></svg>Patrimonio</button>
   <button data-tab="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-8"/><path d="M15 6h5v5"/></svg>Evolución</button>
   <button data-tab="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Ajustes</button>
 </div></nav>
 
 <div class="sheet-bg" id="editBg" hidden><div class="sheet" id="editSheet"></div></div>
+<button class="fab" id="mas" aria-label="Apuntar un gasto o un ingreso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="sheet-bg" id="altaBg" hidden><div class="sheet"><div class="tit"><span>Apuntar</span><button class="x" data-x aria-label="Cerrar">✕</button></div><div id="formCard"></div></div></div>
 <div class="sheet-bg" id="catBg" hidden><div class="sheet">
   <div class="tit"><span>Categoría</span><button class="x" id="catX" aria-label="Cerrar">✕</button></div>
   <div id="catGrid"></div>

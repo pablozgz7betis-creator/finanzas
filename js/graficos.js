@@ -2,7 +2,7 @@
 import { esc, fmt, estaOculto } from './util.js';
 
 const W = 340, CH = 6.1, DER = 8, ARR = 16, ABJ = 18;     // ancho del dibujo, ancho de un carácter del eje y márgenes
-const eje = v => estaOculto() ? '•••' : Math.round(v).toLocaleString('es-ES');
+const eje = v => estaOculto() ? '•••' : Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' });
 
 // valores redondos que cubren [mn, mx]
 export function marcas(mn, mx, n = 4) {
@@ -34,15 +34,16 @@ const zonas = (n, M, alto, textos, enCentro) => textos.map((t, i) => {
 }).join('');
 const svg = (alto, titulo, dentro) => `<svg class="graf" viewBox="0 0 ${W} ${alto}" width="100%" role="img" aria-label="${esc(titulo)}">${dentro}</svg>`;
 
-// datos: [{l, v, cur?, t?}] · color fijo o, si no se da, verde/rojo según el signo
-export function barrasSVG(datos, { alto = 170, titulo = '', color = null, ticks = null } = {}) {
-  const vs = datos.map(d => d.v), M = marco(Math.min(0, ...vs), Math.max(0, ...vs), alto, datos.map(d => d.l), true, ticks);
-  const an = Math.min(24, Math.max(2, M.slot * 0.72)), z = M.Y(0);
-  const b = datos.map((d, i) => {
-    if (Math.abs(d.v) < 0.005) return '';
-    const x = M.X(i) - an / 2, h = Math.max(1.5, Math.abs(M.Y(d.v) - z)), r = Math.min(4, an / 2, h), s = d.v >= 0 ? -1 : 1, y = z + s * h;
-    return `<path d="M${x},${z}V${y - s * r}Q${x},${y} ${x + r},${y}H${x + an - r}Q${x + an},${y} ${x + an},${y - s * r}V${z}Z" fill="${color || (d.v >= 0 ? 'var(--green)' : 'var(--red)')}"${d.cur ? ' fill-opacity=".5"' : ''}/>`;
-  }).join('');
+// datos: [{l, v, v2?, cur?, t?}] · color fijo o, si no se da, verde/rojo según el signo · v2 = segunda barra al lado, en color2
+export function barrasSVG(datos, { alto = 170, titulo = '', color = null, color2 = null, ticks = null } = {}) {
+  const vs = datos.flatMap(d => color2 ? [d.v, d.v2] : [d.v]), M = marco(Math.min(0, ...vs), Math.max(0, ...vs), alto, datos.map(d => d.l), true, ticks);
+  const an = Math.min(24, Math.max(2, M.slot * (color2 ? 0.38 : 0.72))), z = M.Y(0);
+  const una = (v, x, c, cur) => {
+    if (Math.abs(v) < 0.005) return '';
+    const h = Math.max(1.5, Math.abs(M.Y(v) - z)), r = Math.min(4, an / 2, h), s = v >= 0 ? -1 : 1, y = z + s * h;
+    return `<path d="M${x},${z}V${y - s * r}Q${x},${y} ${x + r},${y}H${x + an - r}Q${x + an},${y} ${x + an},${y - s * r}V${z}Z" fill="${c || (v >= 0 ? 'var(--green)' : 'var(--red)')}"${cur ? ' fill-opacity=".5"' : ''}/>`;
+  };
+  const b = datos.map((d, i) => color2 ? una(d.v, M.X(i) - an - 0.75, color, d.cur) + una(d.v2, M.X(i) + 0.75, color2, d.cur) : una(d.v, M.X(i) - an / 2, color, d.cur)).join('');
   return svg(alto, titulo, M.g + b + zonas(datos.length, M, alto, datos.map(d => d.t || `${d.l}: ${fmt(d.v)}`), true));
 }
 // etqs: textos del eje X · series: [{nombre, v:[número|null], color, dash?, fino?}] · hoy: índice con línea vertical
@@ -59,7 +60,7 @@ export function lineasSVG(etqs, series, { alto = 160, titulo = '', ticks = null,
     const ps = s.v.map((v, i) => v == null ? null : [M.X(i), M.Y(v)]).filter(Boolean); if (!ps.length) continue;
     const pts = ps.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
     if (area && !s.dash && M.y0 <= 0 && M.y1 >= 0) g += `<polygon points="${ps[0][0]},${M.Y(0)} ${pts} ${ps[ps.length - 1][0]},${M.Y(0)}" fill="${s.color}" fill-opacity=".1"/>`;
-    g += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.dash ? 1.5 : 2.2}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`;
+    g += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.dash || s.fina ? 1.6 : 2.4}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`;
     if (!s.dash && s.v.slice(s.v.findIndex(v => v != null)).some((v, i, a) => v == null && a.slice(i).some(x => x != null))) g += ps.slice(0, -1).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="${s.color}"/>`).join('');     // faltan meses en medio: marcar los que son datos
     if (!s.dash) g += `<circle cx="${ps[ps.length - 1][0]}" cy="${ps[ps.length - 1][1]}" r="4" fill="${s.color}" stroke="var(--card)" stroke-width="2"/>`;
   }
@@ -80,4 +81,16 @@ export function filasSVG(filas, { titulo = '' } = {}) {
     }
   });
   return svg(alto, titulo, g);
+}
+
+// Línea pequeña sin ejes para resúmenes
+export function chispaSVG(vs, color = 'var(--acc)') {
+  const v = vs.filter(x => x != null); if (v.length < 2) return '';
+  const mn = Math.min(...v), mx = Math.max(...v), X = i => 4 + i * 102 / (v.length - 1), Y = y => 34 - (y - mn) / (mx - mn || 1) * 28;
+  return `<svg class="chispa" viewBox="0 0 112 40" width="112" height="40" aria-hidden="true"><polyline points="${v.map((y, i) => `${X(i)},${Y(y)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="3.5" fill="${color}"/></svg>`;
+}
+// Barras horizontales de porcentajes con el cero común: filas = [{nombre, v (0,067 = 6,7 %), color, texto}]
+export function barrasPct(filas) {
+  const pos = Math.max(0, ...filas.map(f => f.v)), neg = Math.max(0, ...filas.map(f => -f.v)), tot = pos + neg || 1, cero = neg / tot * 100;
+  return `<div class="bpct">${filas.map(f => `<span>${esc(f.nombre)}</span><b>${esc(f.texto)}</b><div><u style="left:${cero}%"></u><i style="left:${f.v < 0 ? cero - -f.v / tot * 100 : cero}%;width:${Math.max(0.8, Math.abs(f.v) / tot * 100)}%;background:${f.color}"></i></div>`).join('')}</div>`;
 }

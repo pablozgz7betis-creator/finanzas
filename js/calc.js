@@ -97,8 +97,8 @@ export function crearCalc(S) {
     const corte = !banco ? Number(hoy.slice(8)) : ym(banco) === k ? Number(banco.slice(8)) : 0;     // hasta qué día hay datos del banco
     const ant = []; for (let q = antMes(k), j = 0; j < 3; j++, q = antMes(q)) if (porMes.get(q)?.movs.length && (!banco || banco >= `${q}-26`)) ant.push(gastoAcumulado(q).acc);
     const media = ant.length ? Array.from({ length: n }, (_, i) => r2(ant.reduce((s, a) => s + a[Math.min(i, a.length - 1)], 0) / ant.length)) : null;
-    const hasta = Math.max(corte, act.ult);
-    return { k, n, banco, corte, nMeses: ant.length, media, actual: act.acc.map((v, i) => i < hasta ? v : null) };
+    // la línea acaba donde acaba el extracto: después solo habría lo apuntado a mano y saldría plana
+    return { k, n, banco, corte, nMeses: ant.length, media, actual: act.acc.map((v, i) => i < corte ? v : null) };
   }
 
   return { ritmo, mes, meses, historialMeses, historialAnios, semana, historialSemanas, presSemanal, semanalDef, esDiario, valorCat };

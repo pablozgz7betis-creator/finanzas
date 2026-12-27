@@ -26,8 +26,8 @@ export const etiquetaDia = s => { const d = parse(s); return `${cap(DIA[d.getDay
 
 // Dinero: se guarda en euros con 2 decimales; las sumas se redondean para evitar 0,1+0,2.
 export const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
-const FMT = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
-const FMT0 = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const FMT = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+const FMT0 = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 // Modo privado: oculta todas las cantidades en € (el botón del ojo de la cabecera)
 let oculto = false;
 export const setOculto = v => { oculto = !!v; };
