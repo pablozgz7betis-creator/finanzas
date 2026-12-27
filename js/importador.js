@@ -87,7 +87,9 @@ export function pareceMismoCargo(p, d) {
 }
 
 // Movimientos del banco -> movimientos de la app, separando los que ya estaban
-export function prepararImport(movsBanco, S) {
+// ex = resultado de parsearLK (o solo la lista de movimientos)
+export function prepararImport(ex, S) {
+  const movsBanco = Array.isArray(ex) ? ex : ex.movs, saltos = Array.isArray(ex) ? 0 : ex.saltos;
   const banco = S.movs.filter(m => m.origen === 'banco');
   const yaHay = new Map();                       // clave -> cuántos hay ya guardados
   banco.forEach(m => { const k = claveMov(m); yaHay.set(k, (yaHay.get(k) || 0) + 1); });
@@ -113,7 +115,23 @@ export function prepararImport(movsBanco, S) {
     }
     nuevos.push(mov);
   }
-  return { nuevos, repetidos, sustituyen };
+  // Movimientos de la app que caen dentro del periodo del extracto y ya no están en él: el banco los ha cambiado o quitado.
+  const fechas = movsBanco.map(m => m.fecha).sort(), ini = fechas[0], fin = fechas[fechas.length - 1];
+  const cont = new Map(), quitados = new Set(sustituyen); let sobran = [];
+  if (!saltos) for (const m of [...banco].sort((a, b) => (a.ts || 0) - (b.ts || 0))) {
+    if (m.fecha < ini || m.fecha > fin || quitados.has(m.id)) continue;
+    const k = claveMov(m), n = (cont.get(k) || 0) + 1; cont.set(k, n);
+    if (n > (enExtracto.get(k) || 0)) sobran.push(m);
+  }
+  // misma fecha e importe con otro texto: es el mismo movimiento con el concepto cambiado; se sustituye sin perder la categoría
+  for (const v of nuevos) {
+    const i = sobran.findIndex(m => m.fecha === v.fecha && Math.abs(m.importe - v.importe) < 0.005); if (i < 0) continue;
+    const m = sobran[i]; sobran.splice(i, 1); sustituyen.push(m.id);
+    if (!m.revisar) { v.categoria = m.categoria; delete v.revisar; if (m.mes) v.mes = m.mes; }
+  }
+  // saldo del banco: el de la primera línea (la más nueva), si el extracto no es más antiguo que el que ya había
+  const ref = S.aj.banco, saldo = !saltos && movsBanco.length && (!ref || fin >= ref.fecha) && !banco.some(m => m.fecha > fin) ? { saldo: movsBanco[0].saldo, fecha: fin, ts: lote } : null;
+  return { nuevos, repetidos, sustituyen, sobran, saldo };
 }
 
 // Duplicados ya guardados por importaciones anteriores (con la versión antigua, que dependía del saldo).

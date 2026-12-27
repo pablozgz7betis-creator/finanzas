@@ -630,12 +630,13 @@ $('#importFile').onchange = async e => {
   try {
     const r = await leerExtracto(file);
     if (!r.movs.length) { toast('No he encontrado movimientos en ese PDF. ¿Es el de «Movimientos de cuenta» de Laboral Kutxa?', 6000); return; }
-    const { nuevos, repetidos, sustituyen } = prepararImport(r.movs, S);
+    const prep = prepararImport(r, S);
     $('#toast').hidden = true;
-    mostrarImport(r, nuevos, repetidos, sustituyen);
+    mostrarImport(r, prep);
   } catch (err) { console.error(err); toast('No se pudo leer el PDF: ' + err.message, 6000); }
 };
-function mostrarImport(r, nuevos, repetidos, sustituyen = []) {
+function mostrarImport(r, { nuevos, repetidos, sustituyen, sobran, saldo }) {
+  const antes = P.saldoBanco(), hayAlgo = nuevos.length || saldo || sobran.length;
   const fechas = r.movs.map(m => m.fecha).sort();
   const porCat = {};
   nuevos.forEach(m => porCat[m.categoria] = (porCat[m.categoria] || 0) + 1);
@@ -645,19 +646,23 @@ function mostrarImport(r, nuevos, repetidos, sustituyen = []) {
     <p class="small" style="margin:0">${esc(r.cuenta || 'Laboral Kutxa')}<br>Del ${esc(etiquetaDia(fechas[0]))} ${fechas[0].slice(0, 4)} al ${esc(etiquetaDia(fechas[fechas.length - 1]))} ${fechas[fechas.length - 1].slice(0, 4)}</p>
     <p class="small">${r.saltos ? `<span class="ko-txt">⚠️ El saldo no encadena en ${r.saltos} punto${r.saltos === 1 ? '' : 's'}: puede faltar alguna línea.</span>` : '<span class="ok-txt">✓ Saldo comprobado línea a línea: no falta ningún movimiento.</span>'}</p>
     <div class="imp-res stats"><div class="stat"><div class="v">${r.movs.length}</div><div class="l">Leídos</div></div><div class="stat pos"><div class="v">${nuevos.length}</div><div class="l">Nuevos</div></div><div class="stat"><div class="v">${repetidos.length}</div><div class="l">Ya estaban</div></div></div>
-    ${sustituyen.length ? `<p class="small">${sustituyen.length} cargo${sustituyen.length === 1 ? '' : 's'} «PENDING» de un extracto anterior se sustituye${sustituyen.length === 1 ? '' : 'n'} por su versión definitiva (conservando la categoría que le pusieras).</p>` : ''}
-    <p class="small">${nRev} quedarán marcados para revisar (sobre todo Bizums con nombre de persona).${nMes ? ` ${nMes} nóminas de final de mes contarán para el mes siguiente.` : ''}</p>
+    ${saldo ? `<p class="small">Saldo del banco según el extracto: <b>${fmt(saldo.saldo)}</b>${antes && antes.fecha === saldo.fecha && Math.abs(antes.saldo - saldo.saldo) > 0.005 ? ` (la app tenía ${fmt(antes.saldo)}; se corrige)` : ''}.</p>` : ''}
+    ${sustituyen.length ? `<p class="small">${sustituyen.length === 1 ? 'Un cargo de un extracto anterior se sustituye por su versión definitiva' : `${sustituyen.length} cargos de extractos anteriores se sustituyen por su versión definitiva`}, con la categoría que le pusieras.</p>` : ''}
+    ${sobran.length ? `<label class="chk"><input type="checkbox" id="impSobran" checked><span>Quitar ${sobran.length === 1 ? 'un movimiento que está' : `${sobran.length} movimientos que están`} en la app pero no en este extracto</span></label><ul class="plist">${sobran.slice(0, 10).map(m => `<li><span>${esc(etiquetaDia(m.fecha))} · ${esc(m.concepto)}</span><b>${signo(m.importe)}</b></li>`).join('')}${sobran.length > 10 ? `<li><span>y ${sobran.length - 10} más</span><b></b></li>` : ''}</ul>` : ''}
+    ${nuevos.length ? `<p class="small">${nRev} quedarán marcados para revisar (sobre todo Bizums con nombre de persona).${nMes ? ` ${nMes} nóminas de final de mes contarán para el mes siguiente.` : ''}</p>` : ''}
     <ul class="plist">${top.slice(0, 12).map(([c, n]) => `<li><span>${emojiCat(c)} ${esc(nombreCat(c))}</span><b>${n}</b></li>`).join('')}${top.length > 12 ? `<li><span>y ${top.length - 12} categorías más</span><b></b></li>` : ''}</ul>
-    <div class="two"><button class="btn sec" data-x>Cancelar</button><button class="btn" id="impOk" ${nuevos.length ? '' : 'disabled'}>Importar ${nuevos.length}</button></div>`;
+    <div class="two"><button class="btn sec" data-x>Cancelar</button><button class="btn" id="impOk" ${hayAlgo ? '' : 'disabled'}>${nuevos.length ? `Importar ${nuevos.length}` : 'Actualizar saldo'}</button></div>`;
   $('#impBg').hidden = false;
   $$('#impSheet [data-x]').forEach(b => b.onclick = () => $('#impBg').hidden = true);
   $('#impOk').onclick = async () => {
     $('#impOk').disabled = true; $('#impOk').textContent = 'Importando…';
     try {
-      await S.addMany(nuevos);
-      if (sustituyen.length) await S.delMany(sustituyen);
+      const fuera = [...sustituyen, ...($('#impSobran')?.checked ? sobran.map(m => m.id) : [])];
+      if (nuevos.length) await S.addMany(nuevos);
+      if (fuera.length) await S.delMany(fuera);
+      if (saldo) await S.guardarAj({ banco: saldo });
       $('#impBg').hidden = true;
-      toast(`${nuevos.length} movimientos importados`);
+      toast(`${nuevos.length ? `${nuevos.length} movimientos importados. ` : ''}${saldo ? `Saldo del banco: ${fmt(saldo.saldo)}` : ''}`, 5000);
       curMes = ym(hoyIso()); verTab('mes');
     } catch (e) { fallo(e); $('#impOk').disabled = false; $('#impOk').textContent = 'Reintentar'; }
   };
@@ -771,7 +776,7 @@ function pintarPatrimonio() {
   $('#pPrecios').textContent = [b ? `Banco: ${etiquetaDia(b.fecha).toLowerCase()}` : 'Importa un extracto para tener el saldo del banco', textoPrecios()].filter(Boolean).join(' · ');
 
   $('#pPlats').innerHTML = P.porPlataforma().map(p => {
-    const sub = p.cart ? (p.cart.base ? `Cuadrado el ${etiquetaDia(p.cart.base.fecha)} · toca para cuadrar` : 'Sin cuadrar todavía · toca para cuadrar') : p.banco ? 'Efectivo (saldo del extracto)' : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
+    const sub = p.cart ? (p.cart.base ? `Cuadrado el ${etiquetaDia(p.cart.base.fecha)} · toca para cuadrar` : 'Sin cuadrar todavía · toca para cuadrar') : p.banco ? (p.activos.length ? `Extracto ${fmt(p.banco.saldo)} + ${fmt(r2(p.valor - p.banco.saldo))} añadidos a mano` : `Saldo del extracto (${etiquetaDia(p.banco.fecha).toLowerCase()})`) : `${p.activos.length} activo${p.activos.length === 1 ? '' : 's'}${p.sinPrecio ? ` · ${p.sinPrecio} sin precio` : ''}`;
     return `<div class="plat" data-plat="${p.id}"><span class="e">${p.emoji}</span><span><b>${esc(p.nombre)}</b><br><small>${esc(sub)}${p.aportado ? ` · enviado desde el banco ${fmt0(p.aportado)}` : ''}</small></span><span class="v">${fmt(p.valor)}</span>${p.valor > 0 && r.activos > 0 ? `<div class="pb"><i style="width:${p.valor / r.activos * 100}%"></i></div>` : ''}</div>`;
   }).join('');
 

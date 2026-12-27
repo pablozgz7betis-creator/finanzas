@@ -114,15 +114,29 @@ export function crearPatrimonio(S, C) {
   const activos = aj.activos || [];
   const pasivos = aj.pasivos || PASIVOS_DEF;
 
-  // saldo del banco al final de una fecha: el movimiento más reciente cuyo saldo no "precede" a otro del mismo día
+  // Saldo del banco al final de una fecha.
+  // Referencia: aj.banco, el saldo de la línea más nueva del último extracto importado (es el del banco, sin interpretar nada).
+  // Para otras fechas se suman o restan los movimientos que hay entre medias.
+  // El saldo guardado en cada movimiento no sirve por sí solo: si el banco mete o reordena cargos de un día que ya estaba
+  // importado, esas líneas se quedan con el saldo antiguo.
   function saldoBanco(hasta = hoyIso()) {
-    const bm = S.movs.filter(m => m.origen === 'banco' && m.saldo != null && m.fecha <= hasta);
+    const todos = S.movs.filter(m => m.origen === 'banco'), bm = todos.filter(m => m.fecha <= hasta);
     if (!bm.length) return null;
-    const ult = bm.reduce((a, m) => m.fecha > a ? m.fecha : a, '');
-    const dia = bm.filter(m => m.fecha === ult);
-    const previos = new Set(dia.map(m => r2(m.saldo - m.importe)));
-    const ultimo = dia.find(m => !previos.has(r2(m.saldo))) || dia[0];
-    return { saldo: ultimo.saldo, fecha: ult };
+    const ult = bm.reduce((a, m) => m.fecha > a ? m.fecha : a, ''), ref = aj.banco;
+    if (ref && ref.saldo != null) {
+      let s = ref.saldo;
+      for (const m of todos) if (m.fecha > ref.fecha && m.fecha <= hasta) s += m.importe; else if (m.fecha <= ref.fecha && m.fecha > hasta) s -= m.importe;
+      return { saldo: r2(s), fecha: hasta >= ref.fecha && ref.fecha > ult ? ref.fecha : ult, exacto: true };
+    }
+    // sin referencia (extractos importados antes de guardarla)
+    const cierre = l => { const previos = new Set(l.map(m => r2(m.saldo - m.importe))); return (l.find(m => !previos.has(r2(m.saldo))) || l[0]).saldo; };
+    const lote = m => Math.floor((m.lote || m.ts || 0) / 600000), dia = bm.filter(m => m.fecha === ult && m.saldo != null);
+    const nuevo = todos.reduce((a, m) => Math.max(a, lote(m)), 0), hayDespues = todos.some(m => m.fecha > ult);
+    if (dia.length && dia.every(m => lote(m) === lote(dia[0])) && (hayDespues || lote(dia[0]) === nuevo)) return { saldo: cierre(dia), fecha: ult };
+    // el último día mezcla extractos: se parte del saldo del primer día y se suman todos los movimientos
+    const pri = bm.reduce((a, m) => m.fecha < a ? m.fecha : a, '9999'), dia0 = bm.filter(m => m.fecha === pri && m.saldo != null);
+    if (!dia0.length) return dia.length ? { saldo: cierre(dia), fecha: ult } : null;
+    return { saldo: r2(cierre(dia0) + bm.filter(m => m.fecha > pri).reduce((s, m) => s + m.importe, 0)), fecha: ult };
   }
 
   // Efectivo en mano (cartera): punto de partida que fijas al cuadrar + lo apuntado a mano (no pasa por el banco)
