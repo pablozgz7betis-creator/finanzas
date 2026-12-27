@@ -41,3 +41,24 @@ for (const t of lista) {
   } catch (e) { console.warn('No se pudo', t, e.message); }
 }
 await writeFile('precios.json', JSON.stringify({ ts: new Date().toISOString(), precios }, null, 1) + '\n');
+
+// Histórico diario (en EUR) de un ETF mundial de acumulación, para comparar la cartera con haber metido lo mismo ahí.
+// De acumulación = los dividendos ya van dentro del precio. Se usa el primero que responda.
+const MUNDIAL = [['VWCE.DE', 'Vanguard FTSE All-World (VWCE)'], ['EUNL.DE', 'iShares Core MSCI World (EUNL)'], ['IWDA.AS', 'iShares Core MSCI World (IWDA)']];
+const DESDE = '2025-12-15';
+for (const [sym, nombre] of MUNDIAL) {
+  try {
+    const p1 = Date.parse(DESDE) / 1000, p2 = Math.floor(Date.now() / 1000);
+    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?period1=${p1}&period2=${p2}&interval=1d`, { headers: UA });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const res = (await r.json()).chart?.result?.[0], c = res?.indicators?.quote?.[0]?.close || [];
+    if (res?.meta?.currency !== 'EUR') throw new Error('moneda ' + res?.meta?.currency);
+    const cierres = {};
+    (res.timestamp || []).forEach((t, i) => { if (c[i] > 0) cierres[new Date(t * 1000).toISOString().slice(0, 10)] = Math.round(c[i] * 1000) / 1000; });
+    const n = Object.keys(cierres).length;
+    if (n < 100) throw new Error(`solo ${n} cierres`);
+    await writeFile('indice.json', JSON.stringify({ ticker: sym, nombre, cierres }, null, 0).replace(/,"(20\d\d-)/g, ',\n"$1') + '\n');
+    console.log(`Índice ${sym}: ${n} cierres, último ${Object.keys(cierres).pop()}`);
+    break;
+  } catch (e) { console.warn('Índice', sym, e.message); }
+}
