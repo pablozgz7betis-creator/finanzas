@@ -83,16 +83,17 @@ export function crearCalc(S) {
   // ---- ritmo del mes: gasto acumulado día a día frente a la media de los 3 meses completos anteriores ----
   const diasDe = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
   function gastoAcumulado(k) {
-    const n = diasDe(k), d = Array(n).fill(0); let ult = 0;
+    const n = diasDe(k), d = Array(n).fill(0), hoy = hoyIso(); let ult = 0;
     for (const m of (porMes.get(k)?.movs || [])) if (esGasto(grupoDe(m.categoria))) {
-      const i = m.fecha < `${k}-01` ? 0 : m.fecha.slice(0, 7) > k ? n - 1 : Number(m.fecha.slice(8, 10)) - 1;
+      const f = k === ym(hoy) && m.fecha > hoy ? hoy : m.fecha;      // cargo del fin de semana con fecha del lunes: cuenta ya
+      const i = f < `${k}-01` ? 0 : f.slice(0, 7) > k ? n - 1 : Number(f.slice(8, 10)) - 1;
       d[i] -= m.importe; ult = Math.max(ult, i + 1);
     }
     let a = 0; return { acc: d.map(v => a = r2(a + v)), ult };
   }
   function ritmo() {
     const hoy = hoyIso(), k = ym(hoy), n = diasDe(k);
-    const banco = S.movs.reduce((a, m) => m.origen === 'banco' && m.fecha > a && m.fecha <= hoy ? m.fecha : a, '');
+    const f = S.movs.reduce((a, m) => m.origen === 'banco' && m.fecha > a ? m.fecha : a, ''), banco = f > hoy ? hoy : f;
     const act = gastoAcumulado(k);
     const corte = !banco ? Number(hoy.slice(8)) : ym(banco) === k ? Number(banco.slice(8)) : 0;     // hasta qué día hay datos del banco
     const ant = []; for (let q = antMes(k), j = 0; j < 3; j++, q = antMes(q)) if (porMes.get(q)?.movs.length && (!banco || banco >= `${q}-26`)) ant.push(gastoAcumulado(q).acc);

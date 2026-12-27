@@ -301,7 +301,7 @@ function pintarRitmo() {
     : med != null ? `${r.banco ? `Hasta el ${dia(r.corte)} (último extracto)` : `A día ${r.corte}`} llevas <b>${fmt0(val)}</b>: ${Math.abs(val - med) < 1 ? 'lo mismo que' : `<b class="${val > med ? 'neg' : 'pos'}">${fmt0(Math.abs(val - med))} ${val > med ? 'más' : 'menos'}</b> que`} ${r.nMeses === 1 ? 'el mes anterior' : `la media de los ${r.nMeses} meses anteriores`} a esas alturas.`
       : r.banco ? `Datos del banco hasta el ${dia(r.corte)}.` : '';
 }
-const ultimoBanco = () => S.movs.reduce((a, m) => m.origen === 'banco' && m.fecha > a ? m.fecha : a, '');
+const ultimoBanco = () => { const f = S.movs.reduce((a, m) => m.origen === 'banco' && m.fecha > a ? m.fecha : a, ''); return f > hoyIso() ? hoyIso() : f; };
 function pintarInicio() {
   pintarRitmo();
   // semana
@@ -513,7 +513,7 @@ function pintarUltimoBanco() {
   const bm = S.movs.filter(m => m.origen === 'banco');
   const el = $('#ultBanco');
   if (!bm.length) { el.hidden = true; return; }
-  const ult = bm.reduce((a, m) => m.fecha > a ? m.fecha : a, '');
+  const ult = ultimoBanco();
   const f = ult.split('-').reverse().join('/');
   const dias = Math.round((Date.parse(hoyIso()) - Date.parse(ult)) / 864e5);
   el.hidden = false;
@@ -646,7 +646,7 @@ function mostrarImport(r, { nuevos, repetidos, sustituyen, sobran, saldo }) {
     <p class="small" style="margin:0">${esc(r.cuenta || 'Laboral Kutxa')}<br>Del ${esc(etiquetaDia(fechas[0]))} ${fechas[0].slice(0, 4)} al ${esc(etiquetaDia(fechas[fechas.length - 1]))} ${fechas[fechas.length - 1].slice(0, 4)}</p>
     <p class="small">${r.saltos ? `<span class="ko-txt">⚠️ El saldo no encadena en ${r.saltos} punto${r.saltos === 1 ? '' : 's'}: puede faltar alguna línea.</span>` : '<span class="ok-txt">✓ Saldo comprobado línea a línea: no falta ningún movimiento.</span>'}</p>
     <div class="imp-res stats"><div class="stat"><div class="v">${r.movs.length}</div><div class="l">Leídos</div></div><div class="stat pos"><div class="v">${nuevos.length}</div><div class="l">Nuevos</div></div><div class="stat"><div class="v">${repetidos.length}</div><div class="l">Ya estaban</div></div></div>
-    ${saldo ? `<p class="small">Saldo del banco según el extracto: <b>${fmt(saldo.saldo)}</b>${antes && antes.fecha === saldo.fecha && Math.abs(antes.saldo - saldo.saldo) > 0.005 ? ` (la app tenía ${fmt(antes.saldo)}; se corrige)` : ''}.</p>` : ''}
+    ${saldo ? `<p class="small">Saldo del banco según el extracto: <b>${fmt(saldo.saldo)}</b>${antes && !nuevos.length && Math.abs(antes.saldo - saldo.saldo) > 0.005 ? ` (la app tenía ${fmt(antes.saldo)}; se corrige)` : ''}.</p>` : ''}
     ${sustituyen.length ? `<p class="small">${sustituyen.length === 1 ? 'Un cargo de un extracto anterior se sustituye por su versión definitiva' : `${sustituyen.length} cargos de extractos anteriores se sustituyen por su versión definitiva`}, con la categoría que le pusieras.</p>` : ''}
     ${sobran.length ? `<label class="chk"><input type="checkbox" id="impSobran" checked><span>Quitar ${sobran.length === 1 ? 'un movimiento que está' : `${sobran.length} movimientos que están`} en la app pero no en este extracto</span></label><ul class="plist">${sobran.slice(0, 10).map(m => `<li><span>${esc(etiquetaDia(m.fecha))} · ${esc(m.concepto)}</span><b>${signo(m.importe)}</b></li>`).join('')}${sobran.length > 10 ? `<li><span>y ${sobran.length - 10} más</span><b></b></li>` : ''}</ul>` : ''}
     ${nuevos.length ? `<p class="small">${nRev} quedarán marcados para revisar (sobre todo Bizums con nombre de persona).${nMes ? ` ${nMes} nóminas de final de mes contarán para el mes siguiente.` : ''}</p>` : ''}
