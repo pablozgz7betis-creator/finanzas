@@ -1,5 +1,5 @@
 // Primero red (para recibir siempre la última versión) y, sin conexión, la copia guardada.
-const CACHE = 'finanzas-v2';
+const CACHE = 'finanzas-v3';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

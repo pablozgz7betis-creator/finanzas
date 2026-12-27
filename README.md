@@ -40,6 +40,7 @@ App web para llevar las cuentas de casa entre dos personas, con todo en común. 
 | `js/categorias.js` | Grupos, categorías, presupuestos iniciales y reglas del banco |
 | `js/importador.js` | Lectura del PDF de Laboral Kutxa |
 | `js/calc.js` | Cálculos mensuales, semanales e historial |
+| `js/graficos.js` | Gráficas SVG con ejes (barras, líneas y filas) |
 | `js/store.js` | Datos: modo local o Firebase |
 | `js/patrimonio.js` | Plataformas, precios, deudas, TIR, asignación, fotos y flujo |
 | `js/app.js` | Interfaz |

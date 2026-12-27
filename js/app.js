@@ -3,7 +3,9 @@ import { crearCalc, mesDe, sigMes, antMes, etiquetaMesK } from './calc.js';
 import { CATEGORIAS, CAT, GRUPOS, GRUPO, grupoDe, emojiCat, nombreCat, clasificar, esGasto } from './categorias.js';
 import { leerExtracto, prepararImport, buscarDuplicados } from './importador.js';
 import { PLAT, CLASE, FOTOS_EXCEL, PASIVOS_DEF, netoFoto, finMes, getPrecios, actualizarPrecios, horaCripto, criptoAlDia, buscarCripto, buscarBolsa, claseActivo, crearPatrimonio, fotoActual, flujoAnual } from './patrimonio.js';
-import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES } from './util.js';
+import { iso, parse, addDias, lunes, ym, hoyIso, fmt, fmt0, setOculto, estaOculto, r2, leerImporte, esc, norm, etiquetaDia, MES, MESL } from './util.js';
+
+import { barrasSVG, lineasSVG, filasSVG } from './graficos.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -31,11 +33,68 @@ function confirmar(titulo, ok = 'Aceptar', detalle = '', peligro = false) {
 const signo = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v));
 
 function verTab(t) {
-  tab = t;
+  const dir = Math.sign(ORDEN.indexOf(t) - ORDEN.indexOf(tab));
+  tab = t; sucio = false; quitarTip();
+  document.querySelector('header').classList.toggle('fino', t !== 'inicio');
   $$('[data-page]').forEach(p => p.hidden = p.dataset.page !== t);
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   pintar(); window.scrollTo(0, 0);
+  if (dir && !matchMedia('(prefers-reduced-motion:reduce)').matches) $(`[data-page=${t}]`).animate([{ transform: `translateX(${dir * 46}px)`, opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 190, easing: 'ease-out' });
 }
+const ORDEN = $$('[data-tab]').map(b => b.dataset.tab);
+let sucio = false;      // hay algo escrito sin guardar en la pestaña: deslizar no debe tirarlo
+document.querySelector('main').addEventListener('input', e => { if (/^(ajustes|patri|historial)$/.test(e.target.closest('[data-page]')?.dataset.page || '')) sucio = true; });
+document.querySelector('main').addEventListener('click', e => { if (e.target.closest('.btn')) sucio = false; });
+
+// ---------------- deslizar entre pestañas ----------------
+// Izquierda = siguiente, derecha = anterior. No actúa sobre tablas que se desplazan de lado, ventanas abiertas ni la barra de abajo.
+{
+  let ini = null;
+  const pag = () => $(`[data-page=${tab}]`);
+  const soltar = () => { if (ini?.h) { const p = pag(); p.style.transform = ''; p.style.opacity = ''; } ini = null; };
+  document.addEventListener('touchstart', e => {
+    soltar();
+    if (e.touches.length !== 1 || !S.listo || e.target.closest('.sheet-bg,nav.tabs,.scroll,input[type=range]')) return;
+    const t = e.touches[0]; ini = { x: t.clientX, y: t.clientY, t: Date.now(), h: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!ini) return;
+    if (e.touches.length !== 1) return soltar();
+    const dx = e.touches[0].clientX - ini.x, dy = e.touches[0].clientY - ini.y;
+    if (!ini.h) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { ini = null; return; }      // es desplazamiento vertical
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      ini.h = true; quitarTip();
+    }
+    ini.dx = dx;
+    const fin = !ORDEN[ORDEN.indexOf(tab) + (dx < 0 ? 1 : -1)];
+    pag().style.transform = `translateX(${dx * (fin ? .12 : .45)}px)`; pag().style.opacity = fin ? '' : String(1 - Math.min(.5, Math.abs(dx) / 500));
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!ini) return;
+    const { h, dx = 0, t } = ini; soltar();
+    if (!h || Math.abs(dx) < (Date.now() - t < 350 ? 45 : 90)) return;
+    const sig = ORDEN[ORDEN.indexOf(tab) + (dx < 0 ? 1 : -1)]; if (!sig) return;
+    if (sucio) return toast('Tienes cambios sin guardar en esta pestaña');
+    document.activeElement?.blur?.(); verTab(sig);
+  });
+  document.addEventListener('touchcancel', soltar);
+}
+
+// ---------------- leer un dato de una gráfica (tocar o pasar el ratón) ----------------
+let tip = null;
+function quitarTip() { tip?.remove(); tip = null; $$('.hit.on').forEach(x => x.classList.remove('on')); }
+function ponerTip(h) {
+  quitarTip(); h.classList.add('on');
+  const r = h.getBoundingClientRect(), g = h.closest('svg').getBoundingClientRect();
+  tip = document.createElement('div'); tip.className = 'gtip'; tip.textContent = h.dataset.t; document.body.appendChild(tip);
+  const w = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = Math.max(6, g.top - tip.offsetHeight + 6) + 'px';
+}
+document.addEventListener('click', e => { const h = e.target.closest?.('.hit'); if (!h) quitarTip(); else if (h.classList.contains('on') && e.pointerType !== 'mouse') quitarTip(); else ponerTip(h); });
+document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const h = e.target.closest?.('.hit'); if (h) ponerTip(h); else if (tip) quitarTip(); });
+window.addEventListener('scroll', () => tip && quitarTip(), { passive: true });
 $$('[data-tab]').forEach(b => b.onclick = () => verTab(b.dataset.tab));
 
 // ---------------- selector de categoría ----------------
@@ -204,7 +263,22 @@ function pintarCabecera() {
 $('#revisarBanner').onclick = () => { lista = { ...lista, rev: true, mes: '', cat: '', q: '' }; verTab('movs'); };
 
 // ---------------- inicio ----------------
+function pintarRitmo() {
+  const r = C.ritmo(), vacio = !r.media && !r.actual.some(v => v);
+  $('#hdGraf').hidden = vacio; if (vacio) return;
+  const i = r.corte - 1, val = i >= 0 ? r.actual[i] : null, med = r.media && i >= 0 ? r.media[i] : null;
+  const col = val != null && med != null && val > med ? 'var(--red)' : 'var(--acc)';
+  const mes = MESL[Number(r.k.slice(5)) - 1], dia = d => `${d} ${MES[Number(r.k.slice(5)) - 1]}`;
+  const series = [{ nombre: 'Este mes', v: r.actual, color: col }];
+  if (r.media) series.unshift({ nombre: 'Media', v: r.media, color: 'var(--mut)', dash: '4 3' });
+  $('#hdSvg').innerHTML = lineasSVG(r.actual.map((_, d) => String(d + 1)), series, { alto: 114, desdeCero: true, ticks: [0, 4, 9, 14, 19, 24, r.n - 1], titulo: `Gasto acumulado de ${mes}`, largas: r.actual.map((_, d) => dia(d + 1)) });
+  $('#hdLeg').innerHTML = `<span><i style="background:${col}"></i>Gasto de ${mes}</span>${r.media ? `<span><i class="raya"></i>${r.nMeses === 1 ? 'Mes anterior' : `Media ${r.nMeses} meses`}</span>` : ''}`;
+  $('#hdNota').innerHTML = !r.corte ? `Todavía no hay extracto de ${mes}${r.media ? `; lo normal es acabar el mes en <b>${fmt0(r.media[r.n - 1])}</b>` : ''}.`
+    : med != null ? `${r.banco ? `Hasta el ${dia(r.corte)} (último extracto)` : `A día ${r.corte}`} llevas <b>${fmt0(val)}</b>: ${Math.abs(val - med) < 1 ? 'lo mismo que' : `<b class="${val > med ? 'neg' : 'pos'}">${fmt0(Math.abs(val - med))} ${val > med ? 'más' : 'menos'}</b> que`} ${r.nMeses === 1 ? 'el mes anterior' : `la media de los ${r.nMeses} meses anteriores`} a esas alturas.`
+      : r.banco ? `Datos del banco hasta el ${dia(r.corte)}.` : '';
+}
 function pintarInicio() {
+  pintarRitmo();
   formAlta.repintar();
   const actual = iso(lunes(new Date()));
   const s = C.semana(parse(curSem));
@@ -274,7 +348,7 @@ function pintarMes() {
 }
 // Anillo interior: grupos. Anillo exterior: categorías de cada grupo (mismo color, más claro cuanto menos pesan).
 let anilloModo = 'gastos';
-const COLOR_G = { fij: 'var(--blue)', var: 'var(--amber)', dis: 'var(--acc)', inv: 'var(--violet)' };
+const COLOR_G = { ing: 'var(--green)', neu: 'var(--mut)', fij: 'var(--blue)', var: 'var(--amber)', dis: 'var(--acc)', inv: 'var(--violet)' };
 function arco(cx, cy, r0, r1, a0, a1) {
   const p = (r, a) => `${(cx + r * Math.sin(a)).toFixed(2)},${(cy - r * Math.cos(a)).toFixed(2)}`, g = a1 - a0 > Math.PI ? 1 : 0;
   if (a1 - a0 >= 2 * Math.PI - 1e-6) a1 = a0 + 2 * Math.PI - 1e-4;
@@ -299,8 +373,10 @@ function pintarAnillos(x) {
     });
     a = a1;
   }
-  const pctIng = x.ingresos > 0 ? Math.round(total / x.ingresos * 100) : null;
-  $('#anTot').innerHTML = `<span>${anilloModo === 'todo' ? 'Gastos + inversión' : 'Gastos'}</span><b>${esc(fmt0(total))}</b>`;
+  // un reembolso mayor que lo gastado deja una categoría en negativo: no se puede dibujar, pero sí cuenta en el total
+  const neto = r2(grupos.reduce((s, g) => s + x.grupos[g], 0)), dev = CATEGORIAS.filter(c => grupos.includes(c.g) && (x.cats[c.id] || 0) < -0.004);
+  const pctIng = x.ingresos > 0 ? Math.round(neto / x.ingresos * 100) : null;
+  $('#anTot').innerHTML = `<span>${anilloModo === 'todo' ? 'Gastos + inversión' : 'Gastos'}</span><b>${esc(fmt0(neto))}</b>${dev.length ? `<small>Ya descontados ${esc(fmt0(total - neto))} de reembolsos (${esc(dev.map(c => c.nombre).join(', '))})</small>` : ''}`;
   $('#anPct').textContent = pctIng != null ? `${pctIng} % de lo que ingresas` : '';
   $('#anillo').innerHTML = `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Reparto del gasto">${inner}${outer}</svg>`;
   const top = datos.flatMap(d => d.cats.map((o, i) => ({ ...o, g: d.g, op: Math.max(0.35, 0.95 - i * 0.12) }))).sort((p, q) => q.v - p.v).slice(0, 8);
@@ -333,9 +409,36 @@ function pintarMovs() {
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.ts || 0) - (a.ts || 0));
   const suma = r2(l.reduce((a, m) => a + m.importe, 0));
   $('#fTotal').textContent = l.length ? `${l.length} movimiento${l.length === 1 ? '' : 's'} · suma ${signo(suma)}` : 'Nada que mostrar con estos filtros.';
+  pintarGrafMovs(l);
   $('#lMovs').innerHTML = listaPorDias(l.slice(0, lista.n));
   $('#lMas').hidden = l.length <= lista.n;
 }
+// Gráfica de lo filtrado: por días si hay un mes elegido, por meses si no. Sin categoría elegida suma solo gastos.
+function pintarGrafMovs(l) {
+  const g = lista.cat ? grupoDe(lista.cat) : null, m = new Map();
+  for (const x of l) if (g || esGasto(grupoDe(x.categoria))) {
+    const k = !lista.mes ? mesDe(x) : x.fecha < `${lista.mes}-01` ? 1 : ym(x.fecha) > lista.mes ? 31 : Number(x.fecha.slice(8));
+    m.set(k, r2((m.get(k) || 0) + C.valorCat(x.categoria, x.importe)));
+  }
+  const que = lista.cat ? nombreCat(lista.cat) : 'Gasto', hay = [...m.values()].some(v => Math.abs(v) > 0.004);
+  $('#movGrafBox').hidden = !hay; if (!hay) return;
+  let datos, ticks = null, nota;
+  if (lista.mes) {
+    const n = Number(finMes(lista.mes).slice(8)), ml = MES[Number(lista.mes.slice(5)) - 1]; if (m.has(31) && n < 31) { m.set(n, r2((m.get(n) || 0) + m.get(31))); m.delete(31); }
+    datos = Array.from({ length: n }, (_, i) => ({ l: String(i + 1), v: m.get(i + 1) || 0, t: `${i + 1} ${ml}\n${fmt(m.get(i + 1) || 0)}` })); ticks = [0, 4, 9, 14, 19, 24, n - 1];
+    $('#movGrafT').textContent = `${que} por día · ${etiquetaMesK(lista.mes)}`;
+    const top = datos.reduce((a, d) => d.v > a.v ? d : a, datos[0]); nota = `Total ${fmt0(datos.reduce((s, d) => s + d.v, 0))} · el día de más, el ${top.l}, con ${fmt0(top.v)}.`;
+  } else {
+    const ks = [...m.keys()].sort(), hoyK = ym(hoyIso()), fin = ks[ks.length - 1] > hoyK ? ks[ks.length - 1] : hoyK, todos = []; for (let k = C.meses()[0]; k <= fin; k = sigMes(k)) todos.push(k);
+    const v = todos.slice(-24), varios = v[0].slice(0, 4) !== v[v.length - 1].slice(0, 4);
+    datos = v.map(k => ({ l: etqMes(k, varios), v: m.get(k) || 0, cur: k === hoyK, t: `${etiquetaMesK(k)}${k === hoyK ? ' (en curso)' : ''}\n${fmt(m.get(k) || 0)}` }));
+    $('#movGrafT').textContent = `${que} por mes`;
+    const comp = datos.filter(d => !d.cur); nota = comp.length ? `Media de los meses completos: ${fmt0(comp.reduce((s, d) => s + d.v, 0) / comp.length)}.` : '';
+  }
+  $('#movGraf').innerHTML = barrasSVG(datos, { alto: 150, color: g ? COLOR_G[g] || 'var(--acc)' : 'var(--red)', ticks, titulo: $('#movGrafT').textContent });
+  $('#movGrafN').textContent = nota;
+}
+const etqMes = (k, conAnio) => MES[Number(k.slice(5)) - 1] + (conAnio ? ` ${k.slice(2, 4)}` : '');
 let qT;
 $('#q').oninput = () => { clearTimeout(qT); qT = setTimeout(() => { lista.q = $('#q').value; lista.n = 150; pintar(); }, 200); };
 $('#fMes').onchange = () => { lista.mes = $('#fMes').value; lista.n = 150; pintar(); };
@@ -346,37 +449,21 @@ $('#lMas').onclick = () => { lista.n += 300; pintar(); };
 // ---------------- historial ----------------
 function pintarHistorial() {
   const ps = histModo === 'mes' ? C.historialMeses() : histModo === 'año' ? C.historialAnios() : C.historialSemanas();
-  const val = p => histModo === 'semana' ? p.quedan : p.ahorro;
+  const val = p => p.sinDatos ? 0 : histModo === 'semana' ? p.quedan : p.ahorro;      // semana sin extracto todavía: no es ahorro, es que faltan datos
   $('#histNota').textContent = histModo === 'semana' ? `Lo que sobró (o faltó) del presupuesto semanal del día a día: ${fmt0(C.presSemanal())}.` : 'Ahorro real = ingresos − gastos. La inversión y los traspasos no restan.';
-  const vals = ps.map(val), max = Math.max(1, ...vals.map(Math.abs));
-  const hasNeg = vals.some(v => v < 0), hasPos = vals.some(v => v > 0);
-  const zeroPos = hasNeg && hasPos ? Math.max(...vals) / (Math.max(...vals) - Math.min(...vals)) : hasNeg ? 0 : 1;
-  $('#bars').innerHTML = ps.map((p, i) => {
-    const v = vals[i], rango = hasNeg && hasPos ? (Math.max(...vals) - Math.min(...vals)) : max;
-    const h = Math.abs(v) / rango * 100, top = v >= 0 ? zeroPos * 100 - h : zeroPos * 100;
-    return `<div class="b ${p.enCurso ? 'cur' : ''}" title="${esc(p.long)}: ${fmt(v)}"><div class="col"><div class="zero" style="top:${zeroPos * 100}%"></div><i class="${v >= 0 ? 'p' : 'n'}" style="top:${top}%;height:${Math.max(h, 1)}%"></i></div><span>${esc(p.label)}</span></div>`;
-  }).join('') || '<p class="empty">Aún no hay datos: importa el extracto del banco en Ajustes.</p>';
-  $('#bars').scrollLeft = 1e6;
+  const vis = ps.slice(histModo === 'año' ? 0 : histModo === 'mes' ? -24 : -26), varios = histModo === 'mes' && vis.length && vis[0].k.slice(0, 4) !== vis[vis.length - 1].k.slice(0, 4);
+  $('#bars').innerHTML = vis.length ? barrasSVG(vis.map(p => ({ l: histModo === 'mes' ? etqMes(p.k, varios) : p.label, v: val(p), cur: p.enCurso, t: `${p.long}${p.enCurso ? ' (en curso)' : ''}\n${p.sinDatos ? 'Sin extracto todavía' : fmt(val(p))}` })), { alto: 190, titulo: histModo === 'semana' ? 'Sobrante del presupuesto semanal' : 'Ahorro real' })
+    : '<p class="empty">Aún no hay datos: importa el extracto del banco en Ajustes.</p>';
   $('#plist').innerHTML = [...ps].reverse().map(p => {
     const v = val(p);
-    const sub = histModo === 'semana' ? `Día a día ${fmt(p.gastado)}` : `Ingresos ${fmt0(p.ingresos)} · Gastos ${fmt0(p.gastos)} · Invertido ${fmt0(p.inversion)}`;
-    return `<li><span>${esc(p.long)}${p.enCurso ? ' <span class="tag">en curso</span>' : ''}<br><small style="color:var(--mut)">${esc(sub)}</small></span><b class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${fmt(v)}</b></li>`;
+    const sub = p.sinDatos ? 'Sin extracto todavía' : histModo === 'semana' ? `Día a día ${fmt(p.gastado)}` : `Ingresos ${fmt0(p.ingresos)} · Gastos ${fmt0(p.gastos)} · Invertido ${fmt0(p.inversion)}`;
+    return `<li><span>${esc(p.long)}${p.enCurso ? ' <span class="tag">en curso</span>' : ''}<br><small style="color:var(--mut)">${esc(sub)}</small></span>${p.sinDatos ? '<b>—</b>' : `<b class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${fmt(v)}</b>`}</li>`;
   }).join('');
   // acumulado (solo meses)
   $('#lineaCard').hidden = histModo !== 'mes' || ps.length < 2;
   if (histModo === 'mes' && ps.length >= 2) {
-    const pts = ps.map(p => ({ y: p.acc, l: p.label }));
-    const W = 320, Hh = 150, pad = 8;
-    const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), mg = Math.max((hi - lo) * 0.15, 20), mn = lo - mg, mx = hi + mg;
-    const X = i => pad + i * (W - 2 * pad) / (pts.length - 1), Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 30);
-    const line = pts.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
-    $('#linea').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Ahorro acumulado">
-      ${mn < 0 && mx > 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)" stroke-dasharray="3 3"/>` : ''}
-      <polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="var(--acc)" fill-opacity=".12"/>
-      <polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>
-      <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="var(--card)" stroke="var(--acc)" stroke-width="2"/>
-      <text x="${pad}" y="${Hh - 4}">${esc(ps[0].long)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt(ys[ys.length - 1])}</text>
-      <text x="${pad}" y="${Y(hi) - 6}">máx. ${fmt0(hi)}</text></svg>`;
+    const anios = ps[0].k.slice(0, 4) !== ps[ps.length - 1].k.slice(0, 4);
+    $('#linea').innerHTML = `<p class="small" style="margin:0 0 4px">Desde ${esc(ps[0].long.toLowerCase())}: <b>${fmt(ps[ps.length - 1].acc)}</b></p>` + lineasSVG(ps.map(p => etqMes(p.k, anios)), [{ v: ps.map(p => p.acc), color: 'var(--acc)' }], { area: true, titulo: 'Ahorro acumulado', largas: ps.map(p => p.long) });
   }
 }
 $('#histSeg').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; histModo = b.dataset.h; $$('#histSeg button').forEach(x => x.classList.toggle('on', x === b)); pintar(); };
@@ -392,7 +479,15 @@ function pintarUltimoBanco() {
   el.hidden = false;
   el.innerHTML = `Último movimiento importado: <b>${esc(etiquetaDia(ult))} ${ult.slice(0, 4)}</b>${dias > 0 ? ` (hace ${dias} día${dias === 1 ? '' : 's'})` : ''}.<br>Saca el PDF <b>desde el ${f}</b>, ese día incluido: lo que se repita no se duplica.`;
 }
+function pintarPresupuesto() {
+  const g = C.mes(ym(hoyIso())).presGrupo, ing = g.ing, usos = ['fij', 'var', 'dis', 'inv'].map(id => ({ id, nombre: GRUPO[id].nombre.replace('Gastos ', '').replace(/^./, c => c.toUpperCase()), v: g[id], color: COLOR_G[id] }));
+  const suma = r2(usos.reduce((s, u) => s + u.v, 0)), libre = r2(ing - suma);
+  $('#presGraf').innerHTML = filasSVG([{ nombre: 'Entra', partes: [{ nombre: 'Ingresos previstos', v: ing, color: 'var(--green)' }] }, { nombre: 'Sale', partes: usos }], { titulo: 'Presupuesto mensual: ingresos frente a gastos e inversión' });
+  $('#presLeg').innerHTML = usos.filter(u => u.v > 0).map(u => `<span><i style="background:${u.color}"></i>${esc(u.nombre)} ${fmt0(u.v)}</span>`).join('');
+  $('#presNota').innerHTML = !ing ? 'Pon los ingresos previstos en «Presupuestos mensuales» para ver si cuadra.' : libre >= 0 ? `De <b>${fmt0(ing)}</b> previstos quedan <b class="pos">${fmt0(libre)}</b> sin asignar.` : `Lo presupuestado supera en <b class="neg">${fmt0(-libre)}</b> a los ingresos previstos (<b>${fmt0(ing)}</b>).`;
+}
 function pintarAjustes() {
+  pintarPresupuesto();
   pintarUltimoBanco();
   const nube = S.modo === 'nube', conf = S.nubeConfigurada() && !S.sinNube;
   $('#cuentaInfo').textContent = !conf ? 'Aquí no se puede conectar con la nube (vista previa): los datos se guardan solo en este navegador.'
@@ -681,17 +776,12 @@ function pintarPatrimonio() {
   const curK = ym(hoyIso());
   $('#pFotos').innerHTML = ks.slice().reverse().map(k => { const f = fotos[k], n = netoFoto(f);
     return `<li data-foto="${k}" style="cursor:pointer"><span>${esc(etiquetaMesK(k))} <span class="tag">${k === curK ? 'en curso' : f.origen === 'auto' ? 'auto' : f.origen === 'manual' ? 'a mano' : 'Excel'}</span><br><small style="color:var(--mut)">efectivo ${fmt0((f.efectivo || 0) + (f.fe || 0))} · invertido ${fmt0((f.cripto || 0) + (f.tradfi || 0) + (f.materias || 0) + (f.inmob || 0))} · deudas ${fmt0(f.pasivos || 0)}</small></span><b class="${n >= 0 ? 'pos' : 'neg'}">${fmt(n)}</b></li>`; }).join('');
-  $('#pFotosG').innerHTML = ks.length > 1 ? lineaSVG(ks.map(k => ({ y: netoFoto(fotos[k]), l: etiquetaMesK(k) }))) : '';
+  // evolución del neto: todos los meses en el eje (aunque falte alguno) y el actual con el valor de ahora mismo
+  const eje = []; for (let k = ks[0] < curK ? ks[0] : curK; k <= curK; k = sigMes(k)) eje.push(k);
+  const varios = eje[0].slice(0, 4) !== curK.slice(0, 4);
+  $('#pGraf').innerHTML = eje.length > 1 ? lineasSVG(eje.map(k => etqMes(k, varios)), [{ v: eje.map(k => k === curK ? r.neto : fotos[k] ? netoFoto(fotos[k]) : null), color: 'var(--acc)' }], { area: true, titulo: 'Patrimonio neto por meses', largas: eje.map(k => etiquetaMesK(k) + (k === curK ? ' (ahora)' : '')) }) : '';
 }
 const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + m2 - m1; };
-function lineaSVG(pts, color = 'var(--acc)') {
-  const W = 320, Hh = 130, pad = 8;
-  const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), mg = Math.max((hi - lo) * 0.15, 20), mn = lo - mg, mx = hi + mg;
-  const X = i => pad + i * (W - 2 * pad) / Math.max(1, pts.length - 1), Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
-  const line = pts.map((p, i) => `${X(i)},${Y(p.y)}`).join(' ');
-  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img"><polygon points="${X(0)},${Y(mn)} ${line} ${X(pts.length - 1)},${Y(mn)}" fill="${color}" fill-opacity=".12"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="${X(pts.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4" fill="var(--card)" stroke="${color}" stroke-width="2"/><text x="${pad}" y="${Hh - 4}">${esc(pts[0].l)}</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">${fmt0(ys[ys.length - 1])}</text></svg>`;
-}
 $('#pRefresh').onclick = () => { toast('Buscando precios…'); refrescarPrecios(true).then(() => toast(textoPrecios() || 'No hay activos con precio', 5000)); };
 
 // ---- activos de una plataforma ----
@@ -896,15 +986,10 @@ function pintarFlujo() {
   $('#fTabla').innerHTML = `<tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Flujo</th><th>Invertido</th><th>Líquido</th><th>Acum. total</th><th>Objetivo</th><th>Acum. líquido</th><th>Objetivo</th></tr>` +
     F.filas.map(f => `<tr class="${f.real ? '' : 'proy'} ${f.enCurso ? 'cur' : ''}"><td>${MES[Number(f.k.slice(5)) - 1]}${f.real ? '' : ' *'}</td><td>${fmt0(f.ingresos)}</td><td>${fmt0(f.gastos)}</td><td class="${f.flujo >= 0 ? 'pos' : 'neg'}">${fmt0(f.flujo)}</td><td>${fmt0(f.inversion)}</td><td class="${f.liquidez >= 0 ? 'pos' : 'neg'}">${fmt0(f.liquidez)}</td><td>${fmt0(f.accTotal)}</td><td class="${f.desvTotal >= 0 ? 'pos' : 'neg'}">${fmt0(f.objTotal)}</td><td>${fmt0(f.accLiq)}</td><td class="${f.desvLiq >= 0 ? 'pos' : 'neg'}">${fmt0(f.objLiq)}</td></tr>`).join('');
   // gráfico: acumulados frente a objetivos
-  const W = 320, Hh = 150, pad = 8, series = [['accTotal', 'var(--acc)', ''], ['objTotal', 'var(--mut)', '4 3'], ['accLiq', 'var(--blue)', ''], ['objLiq', 'var(--mut)', '2 3']];
-  const all = F.filas.flatMap(f => series.map(s => f[s[0]])), mn = Math.min(0, ...all), mx = Math.max(1, ...all);
-  const X = i => pad + i * (W - 2 * pad) / 11, Y = v => 8 + (mx - v) / (mx - mn || 1) * (Hh - 28);
-  const hoyIdx = F.filas.findIndex(f => f.enCurso);
-  $('#fGraf').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Flujo acumulado">
-    ${mn < 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)"/>` : ''}
-    ${hoyIdx >= 0 ? `<line x1="${X(hoyIdx)}" x2="${X(hoyIdx)}" y1="6" y2="${Hh - 20}" stroke="var(--line2)" stroke-dasharray="2 2"/>` : ''}
-    ${series.map(([k, c, d]) => `<polyline points="${F.filas.map((f, i) => `${X(i)},${Y(f[k])}`).join(' ')}" fill="none" stroke="${c}" stroke-width="${d ? 1.5 : 2.5}" ${d ? `stroke-dasharray="${d}"` : ''}/>`).join('')}
-    <text x="${pad}" y="${Hh - 4}">ene</text><text x="${W - pad}" y="${Hh - 4}" text-anchor="end">dic</text></svg>`;
+  $('#fGraf').innerHTML = lineasSVG(F.filas.map(f => etqMes(f.k)), [
+    { nombre: 'Objetivo total', v: F.filas.map(f => f.objTotal), color: 'var(--acc)', dash: '5 3' }, { nombre: 'Objetivo líquido', v: F.filas.map(f => f.objLiq), color: 'var(--blue)', dash: '5 3' },
+    { nombre: 'Total', v: F.filas.map(f => f.accTotal), color: 'var(--acc)' }, { nombre: 'Líquido', v: F.filas.map(f => f.accLiq), color: 'var(--blue)' }],
+    { alto: 190, desdeCero: true, titulo: 'Flujo acumulado del año', hoy: F.filas.findIndex(f => f.enCurso), largas: F.filas.map(f => etiquetaMesK(f.k) + (f.real ? '' : ' (proyección)')) });
   if (document.activeElement?.id?.startsWith('fp') !== true) {
     $('#fpInv').value = String(F.par.aporteInv).replace('.', ','); $('#fpLiq').value = String(F.par.objLiquido).replace('.', ','); $('#fpTot').value = String(F.par.objTotal).replace('.', ',');
   }
@@ -917,6 +1002,7 @@ $('#fpOk').onclick = () => S.guardarAj({ flujo: { aporteInv: leerImporte($('#fpI
 // ---------------- pintar ----------------
 function pintar() {
   if (!S.listo) return;
+  quitarTip();
   C = crearCalc(S);
   P = crearPatrimonio(S, C);
   if (!formAlta) montarAlta();

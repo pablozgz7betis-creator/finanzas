@@ -11,20 +11,23 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Finanzas</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/logo-64.png">
+<link rel="apple-touch-icon" href="icons/logo-apple-180.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 
 <header>
-  <div class="hd-top"><span id="hdHola">Finanzas</span><span class="hd-der"><span class="sync"><i class="dot" id="syncDot"></i><span id="syncTxt">En este dispositivo</span></span><button class="ojo" id="ojo" aria-label="Ocultar cantidades" title="Ocultar cantidades"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="abierto"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g><g class="cerrado"><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></g></svg></button></span></div>
+  <div class="hd-top"><span class="hd-izq"><img src="icons/logo-64.png" alt="" width="28" height="28"><span id="hdHola">Finanzas</span></span><span class="hd-der"><span class="sync"><i class="dot" id="syncDot"></i><span id="syncTxt">En este dispositivo</span></span><button class="ojo" id="ojo" aria-label="Ocultar cantidades" title="Ocultar cantidades"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="abierto"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g><g class="cerrado"><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></g></svg></button></span></div>
+  <div class="solo-inicio">
   <div class="total-lbl" id="ahLbl">Ahorro real del mes</div>
   <div class="total" id="ahMes">0,00 €</div>
   <div class="prog" id="prog" title="Parte de los ingresos del mes que ya se ha gastado"><i id="progBar" style="width:0"></i></div>
   <div class="acc">
     <div>Ingresos <b id="hIng">0 €</b><br>Gastos <b id="hGas">0 €</b></div>
     <div style="text-align:right">Ahorro del año<br><b id="ahAnio">0,00 €</b></div>
+  </div>
+  <div id="hdGraf" hidden><div class="legend" id="hdLeg"></div><div id="hdSvg"></div><p class="small" id="hdNota"></p></div>
   </div>
 </header>
 
@@ -59,7 +62,11 @@
         <div class="lbl" id="mLbl"></div>
         <button id="mNext" aria-label="Mes siguiente">›</button>
       </div>
-      <div class="stats s4">
+      <div class="seg mini" id="anSeg"><button data-an="gastos" class="on">Gastos</button><button data-an="todo">Gastos + inversión</button></div>
+      <div class="an-tot" id="anTot"></div>
+      <div class="anillo" id="anillo"></div>
+      <p class="an-pct" id="anPct"></p>
+      <div class="stats s4" style="margin-top:12px">
         <div class="stat"><div class="v" id="mIng">0</div><div class="l">Ingresos</div></div>
         <div class="stat out"><div class="v" id="mGas">0</div><div class="l">Gastos</div></div>
         <div class="stat" id="mAhBox"><div class="v" id="mAh">0</div><div class="l" id="mAhLbl">Ahorro</div></div>
@@ -69,11 +76,7 @@
     </section>
     <section class="card">
       <h2>¿A dónde se va el dinero?</h2>
-      <div class="seg mini" id="anSeg"><button data-an="gastos" class="on">Gastos</button><button data-an="todo">Gastos + inversión</button></div>
-      <div class="an-tot" id="anTot"></div>
-      <div class="anillo" id="anillo"></div>
-      <p class="an-pct" id="anPct"></p>
-      <ul class="plist leyenda" id="anLeyenda"></ul>
+      <ul class="plist leyenda" id="anLeyenda" style="margin-top:0"></ul>
     </section>
     <div id="mGrupos"></div>
     <p class="small" style="margin:0 4px 14px;text-align:center">Toca el título de un grupo para plegarlo o desplegarlo.</p>
@@ -81,6 +84,7 @@
 
   <!-- ============ MOVIMIENTOS ============ -->
   <div class="page" data-page="movs" hidden>
+    <section class="card" id="movGrafBox" hidden><h2 id="movGrafT"></h2><div id="movGraf"></div><p class="small" id="movGrafN"></p></section>
     <section class="card">
       <input id="q" type="search" placeholder="Buscar concepto, importe…" autocomplete="off">
       <div class="filtros">
@@ -99,6 +103,7 @@
     <section class="card">
       <div class="big-lbl">Patrimonio neto</div>
       <div class="big" id="pNeto">—</div>
+      <div id="pGraf"></div>
       <div class="stats" style="margin-top:10px">
         <div class="stat"><div class="v" id="pAct">0</div><div class="l">Activos</div></div>
         <div class="stat out"><div class="v" id="pPasT">0</div><div class="l">Deudas</div></div>
@@ -111,20 +116,20 @@
     <section class="card"><h2>Rentabilidad frente a la deuda</h2><div id="pTir"></div></section>
     <section class="card"><h2>Asignación</h2><div id="pAsig"></div></section>
     <section class="card"><h2>Deudas</h2><div id="pPas"></div><button class="btn sec" id="pasAdd">Añadir deuda</button></section>
-    <section class="card"><h2>Balance mes a mes</h2><p class="small" style="margin-top:0">El mes en curso se guarda solo cada vez que abres la app; al cambiar de mes queda fijo. Toca un mes para corregirlo.</p><div id="pFotosG"></div><ul class="plist" id="pFotos"></ul><button class="btn sec" id="fotoAdd">Añadir un mes a mano</button></section>
+    <section class="card"><h2>Balance mes a mes</h2><p class="small" style="margin-top:0">El mes en curso se guarda solo cada vez que abres la app; al cambiar de mes queda fijo. Toca un mes para corregirlo.</p><ul class="plist" id="pFotos"></ul><button class="btn sec" id="fotoAdd">Añadir un mes a mano</button></section>
   </div>
 
   <!-- ============ HISTORIAL ============ -->
   <div class="page" data-page="historial" hidden>
     <section class="card" id="histCard">
       <div class="seg" id="histSeg">
+        <button data-h="semana">Semanas</button>
         <button class="on" data-h="mes">Meses</button>
         <button data-h="año">Años</button>
-        <button data-h="semana">Semanas</button>
         <button data-h="flujo">Flujo</button>
       </div>
       <p class="small" id="histNota"></p>
-      <div class="bars" id="bars"></div>
+      <div id="bars"></div>
       <div class="legend"><span><i style="background:var(--green)"></i>Ahorras</span><span><i style="background:var(--red)"></i>Gastas más de lo que entra</span><span><i style="background:var(--green);opacity:.5"></i>En curso</span></div>
       <ul class="plist" id="plist"></ul>
     </section>
@@ -132,7 +137,7 @@
       <section class="card">
         <div class="nav"><button id="fPrev" aria-label="Año anterior">‹</button><div class="lbl" id="fLbl"></div><button id="fNext" aria-label="Año siguiente">›</button></div>
         <div id="fGraf"></div>
-        <div class="legend"><span><i style="background:var(--acc)"></i>Saldo total acumulado</span><span><i style="background:var(--blue)"></i>Saldo líquido acumulado</span><span><i style="background:var(--mut)"></i>Objetivos</span></div>
+        <div class="legend"><span><i style="background:var(--acc)"></i>Saldo total acumulado</span><span><i style="background:var(--blue)"></i>Saldo líquido acumulado</span><span><i class="raya"></i>Objetivos de cada uno</span></div>
         <p class="small" id="fNota"></p>
         <div class="scroll"><table class="tabla" id="fTabla"></table></div>
       </section>
@@ -152,6 +157,12 @@
 
   <!-- ============ AJUSTES ============ -->
   <div class="page" data-page="ajustes" hidden>
+    <section class="card">
+      <h2>Tu presupuesto del mes</h2>
+      <div id="presGraf"></div>
+      <div class="legend" id="presLeg"></div>
+      <p class="small" id="presNota"></p>
+    </section>
     <section class="card">
       <h2>Apariencia</h2>
       <div class="temas" id="temas">
@@ -240,7 +251,7 @@
       <h2>Zona peligrosa</h2>
       <button class="btn danger" id="borrarTodo">Borrar todos los movimientos</button>
     </section>
-    <p class="small" style="text-align:center;margin-bottom:12px">v0.5 · bloque 2</p>
+    <p class="small" style="text-align:center;margin-bottom:12px">v0.7 · bloque 2</p>
   </div>
 </main>
 
